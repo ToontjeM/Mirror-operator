@@ -69,6 +69,8 @@ h4:first-child{margin-top:0}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Roboto Mono',monospace}
 .empty{color:var(--slate);padding:18px;text-align:center;border:1px dashed var(--mist);border-radius:8px}
+.note{background:var(--frost);border:1px solid var(--mist);border-left:4px solid var(--gold);border-radius:8px;padding:8px 12px;margin-top:12px}
+.note b.h{display:block;font:600 11px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
 .banner{background:var(--risk);border:1px solid #e9b3a3;border-radius:8px;padding:8px 12px;margin-bottom:12px}
 </style>
 </head>
@@ -94,6 +96,7 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
         <button id="stopBtn" class="stop" style="display:none">Stop</button>
       </div>
     </div>
+    <div class="note" id="note" style="display:none"></div>
     <div class="grid">
       <div class="card"><div class="ch">Script <span class="chip" id="scriptName"></span></div><div class="pane"><pre class="src" id="src"></pre></div></div>
       <div class="card">
@@ -142,6 +145,9 @@ function renderStep() {
   $('#desc').textContent = s.desc;
   $('#scriptName').textContent = s.script;
   $('#src').innerHTML = highlight(s.source);
+  $('#mode').style.display = sel === '05' ? '' : 'none';
+  const n = $('#note'); n.style.display = s.note ? '' : 'none';
+  if (s.note) n.innerHTML = `<b class="h">${s.note[0]}</b>${s.note[1]}`;
   $('#runOne').textContent = sel === '99' ? 'Run deprovision' : 'Run step';
   $('#runRest').style.display = sel === '99' ? 'none' : '';
   setBusy(running);

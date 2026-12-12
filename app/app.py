@@ -35,6 +35,13 @@ STEPS = [
     ("99", "Reset", "Deprovision", "99-deprovision.sh", "Remove operator and cluster, stop OpenShift Local"),
 ]
 BY_ID = {s[0]: s for s in STEPS}
+NOTES = {
+    "05": ("Mode (selector above)",
+           "<b>direct</b>: one <code>oc-mirror</code> command copies from the source registries straight to the mirror registry. "
+           "Faster, good for a live demo.<br><b>disk (air gap)</b>: two hops. 05a mirrors to an archive in <code>mirror-data</code>, "
+           "05b pushes that archive to the registry. This tells the air-gap story (carry the archive across the gap) but takes longer and needs more disk.<br>"
+           "<b>from env.sh</b> uses the <code>MODE</code> set in <code>env.sh</code>. The selector overrides it for this run only and does not change the file."),
+}
 SECRET = re.compile(r"(TOKEN|PASSWORD)", re.I)
 FILES = ["imageset-config.yaml", "subscription.yaml", "cluster.yaml", "registry/registry.yaml", "mirror.log"]
 
@@ -142,7 +149,7 @@ def api_steps():
     out = []
     for sid, grp, title, script, desc in STEPS:
         src = (ROOT / script).read_text()
-        out.append({"id": sid, "group": grp, "title": title, "script": script, "desc": desc, "source": src})
+        out.append({"id": sid, "group": grp, "title": title, "script": script, "desc": desc, "source": src, "note": NOTES.get(sid)})
     return jsonify(steps=out, env=read_env(), env_missing=not (ROOT / "env.sh").exists())
 
 
