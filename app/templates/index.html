@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirror the EDB Operator</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Condensed:wght@600;800&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* EDB Blue Coal palette */
+:root{--coal:#28495A;--deep:#1E3D4A;--abyss:#0D1E25;--slate:#567F8D;--mist:#A8C2CA;--frost:#E8F2F5;--gold:#E7C568;
+--green:#05825F;--coral:#E96F4C;--good:#EAF5F0;--risk:#FBEEEA}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#fff;color:var(--coal);font:14px/1.5 Roboto,Segoe UI,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:1px solid var(--mist);flex-shrink:0}
+header .bar{width:6px;height:34px;background:var(--gold);border-radius:2px}
+header h1{font:800 24px 'Roboto Condensed',sans-serif;text-transform:uppercase;letter-spacing:.02em;margin:0;line-height:1}
+header .eye{font:600 11px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
+.sp{flex:1}
+.chip{display:inline-block;padding:2px 10px;border-radius:12px;font-size:11.5px;background:var(--frost);border:1px solid var(--mist)}
+.chip.ok{background:var(--good);border-color:#9ccdb9;color:var(--green)}
+.chip.bad{background:var(--risk);border-color:#e9b3a3;color:var(--coral)}
+button{font:500 13px Roboto,sans-serif;background:var(--coal);color:#fff;border:1px solid var(--coal);border-radius:6px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){background:var(--deep)}
+button.sec{background:#fff;color:var(--coal);border-color:var(--mist)}
+button.sec:hover:not(:disabled){background:var(--frost)}
+button.stop{background:var(--coral);border-color:var(--coral)}
+button:disabled{opacity:.45;cursor:default}
+select,label.t{font:13px Roboto;color:var(--coal)}
+select{border:1px solid var(--mist);border-radius:6px;padding:6px 8px;background:#fff}
+.layout{display:flex;flex:1;min-height:0}
+nav{width:272px;background:var(--frost);border-right:1px solid var(--mist);padding:12px 10px 20px;overflow-y:auto;flex-shrink:0}
+nav .grp{font:600 11px 'Roboto Condensed';letter-spacing:.14em;text-transform:uppercase;color:var(--slate);margin:14px 8px 4px}
+.step{display:flex;gap:10px;padding:7px 8px;border-radius:7px;cursor:pointer;border:1px solid transparent;align-items:center}
+.step:hover{background:#fff}.step.active{background:#fff;border-color:var(--coal)}
+.num{width:24px;height:24px;border-radius:50%;background:var(--mist);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700;flex-shrink:0}
+.step.done .num{background:var(--green)}.step.failed .num{background:var(--coral)}
+.step.running .num{background:var(--gold);color:var(--abyss);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.step b{font-weight:500;display:block;line-height:1.2}
+.step small{color:var(--slate);font-size:11.5px;line-height:1.2;display:block}
+main{flex:1;min-width:0;overflow-y:auto;padding:16px 22px 28px}
+.head{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.head .t{flex:1;min-width:260px}
+h2{font:800 22px 'Roboto Condensed';text-transform:uppercase;margin:0}
+.lead{color:var(--slate);margin:2px 0 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:14px;align-items:start}
+@media (max-width:1200px){.grid{grid-template-columns:1fr}nav{width:220px}}
+.card{border:1px solid var(--mist);border-radius:10px;background:#fff;overflow:hidden}
+.ch{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--frost);font:600 12px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--mist);padding:0 8px;flex-wrap:wrap}
+.tab{padding:9px 12px;cursor:pointer;color:var(--slate);border-bottom:2px solid transparent;font-weight:500}
+.tab.active{color:var(--coal);border-color:var(--gold)}
+.pane{padding:12px 14px;max-height:calc(100vh - 250px);min-height:300px;overflow:auto}
+pre{margin:0;border-radius:7px;padding:10px 12px;overflow:auto;font:12px/1.55 'Roboto Mono',ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+pre.src{background:var(--abyss);color:#dbe9ee}
+pre.src .run{color:var(--gold)}pre.src .say{color:#7fa3b0}pre.src .stp{color:#8fd0e6;font-weight:500}
+pre.yaml{background:var(--frost);color:var(--coal);border:1px solid var(--mist);margin-bottom:10px}
+pre.log{background:var(--abyss);color:#dbe9ee;min-height:260px}
+pre.log .stp{color:#8fd0e6;font-weight:700}pre.log .cmd{color:var(--gold)}pre.log .dim{color:#7fa3b0}
+pre.log .ok{color:#6fd3a8}pre.log .err{color:#ff9a80}
+h4{margin:12px 0 4px;font:600 12px 'Roboto Condensed';letter-spacing:.1em;text-transform:uppercase;color:var(--slate)}
+h4:first-child{margin-top:0}
+.chk{display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--frost)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mist);flex-shrink:0;position:relative;top:0}
+.dot.ok{background:var(--green)}.dot.bad{background:var(--coral)}
+.chk .n{min-width:150px;font-weight:500}.chk .d{color:var(--slate);font:12px 'Roboto Mono',monospace;word-break:break-all}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Roboto Mono',monospace}
+.empty{color:var(--slate);padding:18px;text-align:center;border:1px dashed var(--mist);border-radius:8px}
+.banner{background:var(--risk);border:1px solid #e9b3a3;border-radius:8px;padding:8px 12px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar"></div>
+  <div><div class="eye">EDB Postgres for Kubernetes · oc-mirror v2</div><h1>Mirror the EDB Operator</h1></div>
+  <div class="sp"></div>
+  <span class="chip" id="clusterChip">checking…</span>
+</header>
+<div class="layout">
+  <nav id="nav"></nav>
+  <main>
+    <div class="banner" id="envBanner" style="display:none">env.sh is missing. Run <code>cp env.sh.example env.sh</code> and edit it, or tick <b>Dry run</b> to rehearse.</div>
+    <div class="head">
+      <div class="t"><h2 id="title"></h2><p class="lead" id="desc"></p></div>
+      <div class="acts">
+        <label class="t"><input type="checkbox" id="dry"> Dry run</label>
+        <select id="mode" title="MODE for step 05"><option value="">mode: from env.sh</option><option value="direct">direct (one hop)</option><option value="disk">disk (air gap)</option></select>
+        <button id="runOne">Run step</button>
+        <button id="runRest" class="sec">Run from here to 09</button>
+        <button id="runAll" class="sec">Run 00–09</button>
+        <button id="stopBtn" class="stop" style="display:none">Stop</button>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="ch">Script <span class="chip" id="scriptName"></span></div><div class="pane"><pre class="src" id="src"></pre></div></div>
+      <div class="card">
+        <div class="tabs" id="tabs">
+          <div class="tab active" data-t="out">Output</div><div class="tab" data-t="status">Live status</div>
+          <div class="tab" data-t="files">Generated files</div><div class="tab" data-t="env">Settings</div>
+        </div>
+        <div class="pane" id="pane"></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let steps = [], envRows = null, sel = '00', tab = 'out', job = null, offset = 0, running = false;
+let logHTML = '', stepState = {}, statusTimer = null;
+try { stepState = JSON.parse(localStorage.getItem('mirror.steps') || '{}'); } catch (e) {}
+
+async function j(url, opts) { const r = await fetch(url, opts); return r.json(); }
+
+function highlight(src) {
+  return src.split('\n').map(l => {
+    const e = esc(l);
+    if (/^\s*(run|poll) /.test(l)) return `<span class="run">${e}</span>`;
+    if (/^\s*say /.test(l)) return `<span class="say">${e}</span>`;
+    if (/^\s*step /.test(l)) return `<span class="stp">${e}</span>`;
+    return e;
+  }).join('\n');
+}
+
+function renderNav() {
+  let last = '', h = '';
+  for (const s of steps) {
+    if (s.group !== last) { h += `<div class="grp">${s.group}</div>`; last = s.group; }
+    const st = stepState[s.id] || '';
+    h += `<div class="step ${st} ${s.id === sel ? 'active' : ''}" data-id="${s.id}"><div class="num">${s.id}</div><div><b>${s.title}</b><small>${s.desc}</small></div></div>`;
+  }
+  $('#nav').innerHTML = h;
+  document.querySelectorAll('.step').forEach(e => e.onclick = () => { sel = e.dataset.id; renderNav(); renderStep(); });
+}
+
+function renderStep() {
+  const s = steps.find(x => x.id === sel);
+  $('#title').textContent = `${s.id} · ${s.title}`;
+  $('#desc').textContent = s.desc;
+  $('#scriptName').textContent = s.script;
+  $('#src').innerHTML = highlight(s.source);
+  $('#runOne').textContent = sel === '99' ? 'Run deprovision' : 'Run step';
+  $('#runRest').style.display = sel === '99' ? 'none' : '';
+  setBusy(running);
+}
+
+function setBusy(b) {
+  running = b;
+  ['runOne', 'runRest', 'runAll'].forEach(id => $('#' + id).disabled = b);
+  $('#stopBtn').style.display = b ? '' : 'none';
+}
+
+function fmtLine(l) {
+  const e = esc(l);
+  if (/^== Step/.test(l)) return `<span class="stp">${e}</span>`;
+  if (l.startsWith('$ ')) return `<span class="cmd">${e}</span>`;
+  if (/^\s*(ok)\s/.test(l)) return `<span class="ok">${e}</span>`;
+  if (/MISSING|Error|error:|Timed out|failed/i.test(l)) return `<span class="err">${e}</span>`;
+  if (/^\(dry run/.test(l) || /^---/.test(l)) return `<span class="dim">${e}</span>`;
+  return e;
+}
+
+function addLines(lines) {
+  for (const l of lines) {
+    let m;
+    if ((m = l.match(/^##STEP (\d+)/))) { stepState[m[1]] = 'running'; logHTML += `<span class="stp">\n▶ Step ${m[1]}\n</span>`; }
+    else if ((m = l.match(/^##DONE (\d+)/))) { stepState[m[1]] = 'done'; }
+    else if ((m = l.match(/^##FAILED (\d+) exit (\d+)/))) { stepState[m[1]] = 'failed'; logHTML += `<span class="err">\n✗ Step ${m[1]} failed (exit ${m[2]})\n</span>`; }
+    else if (l.startsWith('##STOPPED')) { logHTML += `<span class="err">\n■ Stopped\n</span>`; for (const k in stepState) if (stepState[k] === 'running') delete stepState[k]; }
+    else logHTML += fmtLine(l) + '\n';
+  }
+  try { localStorage.setItem('mirror.steps', JSON.stringify(stepState)); } catch (e) {}
+  renderNav();
+  if (tab === 'out') drawOut();
+}
+
+function drawOut() {
+  const pane = $('#pane'); const stick = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 40;
+  pane.innerHTML = `<pre class="log">${logHTML || '<span class="dim">Press “Run step” to execute the selected script. Output streams here.</span>'}</pre>`;
+  if (stick) pane.scrollTop = pane.scrollHeight;
+}
+
+async function poll() {
+  if (!job) return;
+  const d = await j(`/api/jobs/${job}?offset=${offset}`);
+  offset = d.offset; addLines(d.lines);
+  if (d.status === 'running') return setTimeout(poll, 500);
+  job = null; setBusy(false); refreshChip();
+}
+
+async function start(from, to) {
+  logHTML = ''; offset = 0;
+  const d = await j('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({from, to, dry: $('#dry').checked, mode: $('#mode').value})});
+  if (d.error) { logHTML = `<span class="err">${esc(d.error)}</span>\n`; return setTab('out'); }
+  for (const s of steps) if (s.id >= from && s.id <= to && s.id !== '99') delete stepState[s.id];
+  job = d.job; setBusy(true); setTab('out'); poll();
+}
+
+$('#runOne').onclick = () => start(sel, sel);
+$('#runRest').onclick = () => start(sel, '09');
+$('#runAll').onclick = () => start('00', '09');
+$('#stopBtn').onclick = () => job && j(`/api/jobs/${job}/stop`, {method: 'POST'});
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => setTab(t.dataset.t));
+
+function setTab(t) {
+  tab = t; clearInterval(statusTimer);
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.t === t));
+  if (t === 'out') drawOut();
+  if (t === 'status') { drawStatus(); statusTimer = setInterval(drawStatus, 6000); }
+  if (t === 'files') drawFiles();
+  if (t === 'env') drawEnv();
+}
+
+async function drawStatus() {
+  const d = await j('/api/status'); if (tab !== 'status') return;
+  $('#pane').innerHTML = '<h4>Checks</h4>' + d.checks.map(c =>
+    `<div class="chk"><span class="dot ${c.ok ? 'ok' : 'bad'}"></span><span class="n">${esc(c.name)}</span><span class="d">${esc(c.detail)}</span></div>`).join('')
+    + `<h4 style="margin-top:16px">Objects</h4><pre class="yaml">${esc(d.objects || '')}</pre>`;
+}
+
+async function drawFiles() {
+  const f = await j('/api/files');
+  $('#pane').innerHTML = f.length ? f.map(x => `<h4>${esc(x.name)}</h4><pre class="yaml">${esc(x.text)}</pre>`).join('')
+    : '<div class="empty">Nothing generated yet. Run steps 01, 04 and 05.</div>';
+}
+
+function drawEnv() {
+  $('#pane').innerHTML = envRows ? '<table>' + envRows.map(r => `<tr><td>${esc(r.key)}</td><td>${esc(r.value)}</td></tr>`).join('') + '</table>'
+    + '<p class="lead">Edit <code>env.sh</code> and reload. Secrets are masked.</p>'
+    : '<div class="empty">env.sh not found. Copy env.sh.example to env.sh.</div>';
+}
+
+async function refreshChip() {
+  const d = await j('/api/status').catch(() => null); const c = $('#clusterChip');
+  const ok = d && d.checks[0] && d.checks[0].ok;
+  c.className = 'chip ' + (ok ? 'ok' : 'bad'); c.textContent = ok ? 'OpenShift Local running' : 'OpenShift Local not running';
+}
+
+(async () => {
+  const d = await j('/api/steps'); steps = d.steps; envRows = d.env;
+  $('#envBanner').style.display = d.env_missing ? '' : 'none';
+  renderNav(); renderStep(); drawOut(); refreshChip();
+  const a = await j('/api/active');   // reattach after a page reload
+  if (a.job) { job = a.job; offset = 0; setBusy(true); poll(); }
+})();
+</script>
+</body>
+</html>

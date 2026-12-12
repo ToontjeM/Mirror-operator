@@ -38,6 +38,20 @@ AUTO=1 ./run-demo.sh 04 06    # run steps 04-06 without pausing
 `crc stop`. Set `MANAGE_CRC=0` (e.g. `MANAGE_CRC=0 ./run-demo.sh`) to leave the cluster alone when targeting
 any other OpenShift cluster.
 
+## Web UI
+
+```bash
+./ui.sh                       # http://localhost:8096  (UI_PORT to change)
+```
+
+![Mirror the EDB Operator UI](images/ui.png)
+
+A Flask UI (EDB Blue Coal style) on top of the same scripts: pick a step, read its script (commands highlighted),
+and run one step, a range or everything with streamed output. Options: **Dry run**, **MODE** (direct/disk) and **Stop**.
+Extra tabs show live cluster status, the generated files (ImageSetConfiguration, Subscription, IDMS/ITMS, ...)
+and the effective `env.sh` settings (secrets masked). The UI runs steps with `AUTO=1`, so there are no Enter prompts.
+It runs on the host, not in Docker, because the scripts need `crc`, `oc`, `oc-mirror` and `podman`/`docker`.
+
 ## Things to confirm (not verified against a live EDB catalog)
 
 - Package `cloud-native-postgresql`, channel `stable` (several channels are mirrored at once via `CHANNELS`), and the `k` login user: step 03 checks the catalog.

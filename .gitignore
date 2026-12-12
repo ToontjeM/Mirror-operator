@@ -1,3 +1,5 @@
 env.sh
 generated/
 mirror-data/
+.venv/
+__pycache__/
