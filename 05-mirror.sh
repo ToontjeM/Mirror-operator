@@ -11,7 +11,7 @@ TLS="--authfile $GEN/auth.json --dest-tls-verify=false"
 if [ "$MODE" = "disk" ]; then
   step 05a "Mirror to disk (connected side)"
   say "Pulls the catalog, filtered bundles and images into an archive. Carry it across the air gap."
-  run 'oc-mirror --v2 -c "$GEN/imageset-config.yaml" "file://$MIRROR_DIR"'
+  run 'oc-mirror --v2 -c "$GEN/imageset-config.yaml" --authfile "$GEN/auth.json" "file://$MIRROR_DIR"'
 
   step 05b "Push from disk to the private registry"
   say "Run this from a host that can reach the mirror registry."

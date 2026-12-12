@@ -68,7 +68,7 @@ h4:first-child{margin-top:0}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--mist);flex-shrink:0;position:relative;top:0}
 .dot.ok{background:var(--green)}.dot.bad{background:var(--coral)}
 .chk .n{min-width:150px;font-weight:500}.chk .d{color:var(--slate);font:12px 'Roboto Mono',monospace;word-break:break-all}
-input.env{font:12.5px 'Roboto Mono',monospace;color:var(--coal);border:1px solid var(--mist);border-radius:5px;padding:3px 6px;width:100%}
+input.env,select.env{font:12.5px 'Roboto Mono',monospace;color:var(--coal);border:1px solid var(--mist);border-radius:5px;padding:3px 6px;width:100%}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Roboto Mono',monospace}
 .crc{border:1px solid var(--mist);border-radius:8px;padding:10px 12px;background:var(--frost)}
@@ -93,7 +93,6 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
       <div class="t"><h2 id="title"></h2><p class="lead" id="desc"></p></div>
       <div class="acts">
         <label class="t"><input type="checkbox" id="dry"> Dry run</label>
-        <select id="mode" title="MODE for step 05"><option value="">mode: from env.sh</option><option value="direct">direct (one hop)</option><option value="disk">disk (air gap)</option></select>
         <button id="runOne">Run step</button>
         <button id="runRest" class="sec">Run from here to 09</button>
         <button id="runAll" class="sec">Run 00–09</button>
@@ -150,7 +149,6 @@ function renderStep() {
   $('#desc').textContent = s.desc;
   $('#scriptName').textContent = s.script;
   $('#src').innerHTML = highlight(s.source);
-  $('#mode').style.display = sel === '05' ? '' : 'none';
   const n = $('#note'); n.style.display = s.note ? '' : 'none';
   if (s.note) { n.innerHTML = `<b class="h">${s.note[0]}</b>${s.note[1]}`;
     n.querySelectorAll('[data-tab]').forEach(a => a.onclick = e => { e.preventDefault(); setTab(a.dataset.tab); }); }
@@ -206,7 +204,7 @@ async function poll() {
 async function start(from, to) {
   logHTML = ''; offset = 0;
   const d = await j('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({from, to, dry: $('#dry').checked, mode: $('#mode').value})});
+    body: JSON.stringify({from, to, dry: $('#dry').checked})});
   if (d.error) { logHTML = `<span class="err">${esc(d.error)}</span>\n`; return setTab('out'); }
   for (const s of steps) if (s.id >= from && s.id <= to && s.id !== '99') delete stepState[s.id];
   job = d.job; setBusy(true); setTab('out'); poll();
@@ -262,13 +260,14 @@ async function drawFiles() {
 function drawEnv() {
   if (!envRows) { $('#pane').innerHTML = '<div class="empty">env.sh not found. Copy env.sh.example to env.sh.</div>'; return; }
   $('#pane').innerHTML = '<table>' + envRows.map(r => `<tr><td>${esc(r.key)}</td><td>` + (r.editable
-      ? `<input class="env" data-k="${esc(r.key)}" value="${esc(r.value)}" spellcheck="false">`
+      ? (r.choices ? `<select class="env" data-k="${esc(r.key)}">${r.choices.map(c => `<option${c === r.value ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`
+      : `<input class="env" data-k="${esc(r.key)}" value="${esc(r.value)}" spellcheck="false">`)
       : esc(r.value)) + '</td></tr>').join('') + '</table>'
     + '<p><button id="envSave">Save to env.sh</button> <span class="lead" id="envMsg"></span></p>'
     + '<p class="lead">Editable fields are written to <code>env.sh</code>; the next step you run uses them. '
     + 'Secrets (token, password) and paths stay read-only here: edit <code>env.sh</code> directly.</p>';
   $('#envSave').onclick = async () => {
-    const body = {}; document.querySelectorAll('input.env').forEach(i => body[i.dataset.k] = i.value);
+    const body = {}; document.querySelectorAll('.env').forEach(i => body[i.dataset.k] = i.value);
     const d = await j('/api/env', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     if (d.error) { $('#envMsg').textContent = d.error; $('#envMsg').style.color = 'var(--coral)'; return; }
     envRows = d.env; $('#envMsg').textContent = 'Saved.'; $('#envMsg').style.color = 'var(--green)';

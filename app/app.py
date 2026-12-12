@@ -38,17 +38,18 @@ STEPS = [
 ]
 BY_ID = {s[0]: s for s in STEPS}
 NOTES = {
-    "05": ("Mode (selector above)",
+    "05": ("MODE (set in Settings)",
            "<b>direct</b>: one <code>oc-mirror</code> command copies from the source registries straight to the mirror registry. "
            "Faster, good for a live demo.<br><b>disk (air gap)</b>: two hops. 05a mirrors to an archive in <code>mirror-data</code>, "
            "05b pushes that archive to the registry. This tells the air-gap story (carry the archive across the gap) but takes longer and needs more disk.<br>"
-           "<b>from env.sh</b> uses the <code>MODE</code> set in <code>env.sh</code>. The selector overrides it for this run only and does not change the file."),
+           "Change it under <a href=\"#\" data-tab=\"env\">Settings</a>. It is saved to <code>env.sh</code>."),
 }
-EDITABLE = ["OCP_MINOR", "PACKAGE", "CHANNEL", "CHANNELS", "OPERAND_IMAGE", "MIRROR_REGISTRY", "MIRROR_USER"]
-SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/@ -]*$")   # no quotes, $, backticks or newlines: the value goes into env.sh
 NOTES["03"] = ("Next: choose the channel",
                "Read the channels in the output, then set <code>CHANNEL</code> (and <code>CHANNELS</code>, the ones to mirror) "
                "in <a href=\"#\" data-tab=\"env\">Settings</a> before running step 04.")
+EDITABLE = ["OCP_MINOR", "PACKAGE", "CHANNEL", "CHANNELS", "OPERAND_IMAGE", "MIRROR_REGISTRY", "MIRROR_USER", "MODE"]
+CHOICES = {"MODE": ["direct", "disk"]}
+SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/@ -]*$")   # no quotes, $, backticks or newlines: the value goes into env.sh
 SECRET = re.compile(r"(TOKEN|PASSWORD)", re.I)
 FILES = ["imageset-config.yaml", "subscription.yaml", "cluster.yaml", "registry/registry.yaml", "mirror.log"]
 
@@ -56,9 +57,9 @@ FILES = ["imageset-config.yaml", "subscription.yaml", "cluster.yaml", "registry/
 # ------------------------------------------------------------------ job runner
 
 class Job:
-    def __init__(self, steps, dry, mode):
+    def __init__(self, steps, dry):
         self.id = uuid.uuid4().hex[:8]
-        self.steps, self.dry, self.mode = steps, dry, mode
+        self.steps, self.dry = steps, dry
         self.lines, self.status, self.current = [], "running", None
         self.lock = threading.Lock()
         self.proc = None
@@ -77,8 +78,6 @@ def _pump(job, sid):
     env = dict(os.environ, AUTO="1", TERM="dumb", PYTHONUNBUFFERED="1")
     if job.dry:
         env["DRY_RUN"] = "1"
-    if job.mode:
-        env["MODE"] = job.mode
     job.proc = subprocess.Popen(
         ["bash", str(ROOT / BY_ID[sid][3])], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0, start_new_session=True)
@@ -140,7 +139,9 @@ def read_env():
         k, _, v = line.partition("=")
         if SECRET.search(k):
             v = "set" if v else "(empty)"
-        rows.append({"key": k, "value": v, "editable": k in EDITABLE})
+        rows.append({"key": k, "value": v, "editable": k in EDITABLE, "choices": CHOICES.get(k)})
+    if not any(r["key"] == "MODE" for r in rows):   # lib.sh defaults MODE to direct when env.sh does not set it
+        rows.append({"key": "MODE", "value": "direct", "editable": True, "choices": CHOICES["MODE"]})
     return sorted(rows, key=lambda r: r["key"])
 
 
@@ -172,6 +173,8 @@ def api_env():
     for k, v in changes.items():
         if k not in EDITABLE:
             return jsonify(error=f"{k} cannot be edited here"), 400
+        if k in CHOICES and v not in CHOICES[k]:
+            return jsonify(error=f"{k} must be one of: {', '.join(CHOICES[k])}"), 400
         if not isinstance(v, str) or not SAFE_VALUE.match(v.strip()):
             return jsonify(error=f"{k}: only letters, digits and . _ : / @ - and spaces are allowed"), 400
     text = src.read_text()
@@ -196,7 +199,7 @@ def api_run():
     if ACTIVE["job"]:
         return jsonify(error="a job is already running"), 409
     chosen = ids[ids.index(a):ids.index(b) + 1]
-    job = Job(chosen, bool(body.get("dry")), body.get("mode") if body.get("mode") in ("direct", "disk") else None)
+    job = Job(chosen, bool(body.get("dry")))
     JOBS[job.id] = job
     ACTIVE["job"] = job
     threading.Thread(target=_run, args=(job,), daemon=True).start()
