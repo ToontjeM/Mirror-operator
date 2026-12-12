@@ -22,7 +22,7 @@ AUTO=1 ./run-demo.sh 04 06    # run steps 04-06 without pausing
 
 | Step | Script | What it shows |
 |------|--------|---------------|
-| 00 | `00-provision.sh` | check tools + cluster are ready |
+| 00 | `00-provision.sh` | start OpenShift Local if needed, log in, check tools |
 | 01 | `01-registry.sh` | start the private mirror registry |
 | 02 | `02-login.sh` | credentials for Red Hat, EDB and the mirror |
 | 03 | `03-discover.sh` | find package + channel in the catalog |
@@ -32,7 +32,11 @@ AUTO=1 ./run-demo.sh 04 06    # run steps 04-06 without pausing
 | 07 | `07-install.sh` | `Subscription` → CSV Succeeded |
 | 08 | `08-deploy-cluster.sh` | create a Postgres `Cluster` |
 | 09 | `09-verify.sh` | prove images came from the mirror |
-| 99 | `99-deprovision.sh` | remove the demo operator + Postgres cluster, reset for the next run |
+| 99 | `99-deprovision.sh` | remove the demo operator + Postgres cluster, then stop OpenShift Local |
+
+`00-provision.sh` runs `crc start` when OpenShift Local is not running, and `99-deprovision.sh` ends with
+`crc stop`. Set `MANAGE_CRC=0` (e.g. `MANAGE_CRC=0 ./run-demo.sh`) to leave the cluster alone when targeting
+any other OpenShift cluster.
 
 ## Things to confirm (not verified against a live EDB catalog)
 

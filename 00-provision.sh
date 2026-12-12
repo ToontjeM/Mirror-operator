@@ -1,9 +1,23 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/lib.sh"
 
-step 00 "Provision: check prerequisites"
-say "We need oc, oc-mirror (v2), opm, a container CLI (docker/podman) and jq, plus a reachable cluster."
+step 00 "Provision: start OpenShift Local and check prerequisites"
 
+if [ "$MANAGE_CRC" = 1 ]; then
+  say "The demo runs on OpenShift Local (crc). Start it if it is not running yet (takes a few minutes),"
+  say "then log in as kubeadmin with the credentials crc reports."
+  command -v crc >/dev/null 2>&1 || { echo "crc not found. Install OpenShift Local or set MANAGE_CRC=0." >&2; exit 1; }
+  if crc_running; then
+    say "OpenShift Local is already running."
+  else
+    run 'crc start'
+  fi
+  run 'crc_login'
+else
+  say "MANAGE_CRC=0: using whatever cluster 'oc' is currently logged in to."
+fi
+
+say "We need oc, oc-mirror (v2), opm, a container CLI (docker/podman) and jq, plus a reachable cluster."
 missing=0
 for t in oc oc-mirror opm "$CTR" jq; do
   if command -v "$t" >/dev/null 2>&1; then

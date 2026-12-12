@@ -20,6 +20,20 @@ fi
 : "${MIRROR_DIR:=$ROOT/mirror-data}"
 : "${MODE:=direct}"
 : "${OPERAND_IMAGE:=}"
+: "${MANAGE_CRC:=1}"   # 1 = 00 starts and 99 stops OpenShift Local (crc); 0 = leave the cluster alone
+
+# OpenShift Local helpers.
+crc_running() {
+  [ "$(crc status -o json 2>/dev/null | jq -r '.openshiftStatus // empty')" = "Running" ]
+}
+
+# Log in as kubeadmin using the credentials crc reports (no password is stored in this repo).
+crc_login() {
+  local pw
+  pw="$(crc console --credentials | sed -n 's/.*-u kubeadmin -p \([^ ]*\) .*/\1/p')"
+  oc login -u kubeadmin -p "$pw" https://api.crc.testing:6443 --insecure-skip-tls-verify=true >/dev/null
+  oc whoami --show-server
+}
 
 # Container CLI: docker or podman, whichever is installed.
 if command -v podman >/dev/null 2>&1; then CTR=podman; else CTR=docker; fi
