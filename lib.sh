@@ -2,7 +2,7 @@
 # Shared helpers for the demo steps. Sourced, not executed.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GEN="$ROOT/generated"
 mkdir -p "$GEN"
 

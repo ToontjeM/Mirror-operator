@@ -2,7 +2,7 @@
 source "$(dirname "$0")/lib.sh"
 
 ISC="$GEN/imageset-config.yaml"
-[ -f "$ISC" ] || { echo "Run scripts/04-imageset.sh first." >&2; exit 1; }
+[ -f "$ISC" ] || { echo "Run ./04-imageset.sh first." >&2; exit 1; }
 mkdir -p "$MIRROR_DIR"
 
 # The demo registry is plain HTTP; oc-mirror needs --dest-tls-verify=false for that.

@@ -8,10 +8,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 from=$((10#${1:-00})); to=$((10#${2:-09}))
-for s in scripts/[0-9][0-9]-*.sh; do
+for s in [0-9][0-9]-*.sh; do
   n=$((10#$(basename "$s" | cut -c1-2)))
   if [ "$n" -ge "$from" ] && [ "$n" -le "$to" ]; then
     bash "$s"
   fi
 done
-echo; echo "Demo complete. Reset with: bash scripts/99-cleanup.sh"
+echo; echo "Demo complete. Reset with: bash 99-cleanup.sh"
