@@ -68,6 +68,7 @@ h4:first-child{margin-top:0}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--mist);flex-shrink:0;position:relative;top:0}
 .dot.ok{background:var(--green)}.dot.bad{background:var(--coral)}
 .chk .n{min-width:150px;font-weight:500}.chk .d{color:var(--slate);font:12px 'Roboto Mono',monospace;word-break:break-all}
+input.env{font:12.5px 'Roboto Mono',monospace;color:var(--coal);border:1px solid var(--mist);border-radius:5px;padding:3px 6px;width:100%}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Roboto Mono',monospace}
 .crc{border:1px solid var(--mist);border-radius:8px;padding:10px 12px;background:var(--frost)}
@@ -151,7 +152,8 @@ function renderStep() {
   $('#src').innerHTML = highlight(s.source);
   $('#mode').style.display = sel === '05' ? '' : 'none';
   const n = $('#note'); n.style.display = s.note ? '' : 'none';
-  if (s.note) n.innerHTML = `<b class="h">${s.note[0]}</b>${s.note[1]}`;
+  if (s.note) { n.innerHTML = `<b class="h">${s.note[0]}</b>${s.note[1]}`;
+    n.querySelectorAll('[data-tab]').forEach(a => a.onclick = e => { e.preventDefault(); setTab(a.dataset.tab); }); }
   $('#runOne').textContent = sel === '99' ? 'Run deprovision' : 'Run step';
   $('#runRest').style.display = sel === '99' ? 'none' : '';
   setBusy(running);
@@ -258,9 +260,19 @@ async function drawFiles() {
 }
 
 function drawEnv() {
-  $('#pane').innerHTML = envRows ? '<table>' + envRows.map(r => `<tr><td>${esc(r.key)}</td><td>${esc(r.value)}</td></tr>`).join('') + '</table>'
-    + '<p class="lead">Edit <code>env.sh</code> and reload. Secrets are masked.</p>'
-    : '<div class="empty">env.sh not found. Copy env.sh.example to env.sh.</div>';
+  if (!envRows) { $('#pane').innerHTML = '<div class="empty">env.sh not found. Copy env.sh.example to env.sh.</div>'; return; }
+  $('#pane').innerHTML = '<table>' + envRows.map(r => `<tr><td>${esc(r.key)}</td><td>` + (r.editable
+      ? `<input class="env" data-k="${esc(r.key)}" value="${esc(r.value)}" spellcheck="false">`
+      : esc(r.value)) + '</td></tr>').join('') + '</table>'
+    + '<p><button id="envSave">Save to env.sh</button> <span class="lead" id="envMsg"></span></p>'
+    + '<p class="lead">Editable fields are written to <code>env.sh</code>; the next step you run uses them. '
+    + 'Secrets (token, password) and paths stay read-only here: edit <code>env.sh</code> directly.</p>';
+  $('#envSave').onclick = async () => {
+    const body = {}; document.querySelectorAll('input.env').forEach(i => body[i.dataset.k] = i.value);
+    const d = await j('/api/env', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    if (d.error) { $('#envMsg').textContent = d.error; $('#envMsg').style.color = 'var(--coral)'; return; }
+    envRows = d.env; $('#envMsg').textContent = 'Saved.'; $('#envMsg').style.color = 'var(--green)';
+  };
 }
 
 async function refreshChip() {

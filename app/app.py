@@ -44,6 +44,11 @@ NOTES = {
            "05b pushes that archive to the registry. This tells the air-gap story (carry the archive across the gap) but takes longer and needs more disk.<br>"
            "<b>from env.sh</b> uses the <code>MODE</code> set in <code>env.sh</code>. The selector overrides it for this run only and does not change the file."),
 }
+EDITABLE = ["OCP_MINOR", "PACKAGE", "CHANNEL", "CHANNELS", "OPERAND_IMAGE", "MIRROR_REGISTRY", "MIRROR_USER"]
+SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/@ -]*$")   # no quotes, $, backticks or newlines: the value goes into env.sh
+NOTES["03"] = ("Next: choose the channel",
+               "Read the channels in the output, then set <code>CHANNEL</code> (and <code>CHANNELS</code>, the ones to mirror) "
+               "in <a href=\"#\" data-tab=\"env\">Settings</a> before running step 04.")
 SECRET = re.compile(r"(TOKEN|PASSWORD)", re.I)
 FILES = ["imageset-config.yaml", "subscription.yaml", "cluster.yaml", "registry/registry.yaml", "mirror.log"]
 
@@ -135,7 +140,7 @@ def read_env():
         k, _, v = line.partition("=")
         if SECRET.search(k):
             v = "set" if v else "(empty)"
-        rows.append({"key": k, "value": v})
+        rows.append({"key": k, "value": v, "editable": k in EDITABLE})
     return sorted(rows, key=lambda r: r["key"])
 
 
@@ -153,6 +158,32 @@ def api_steps():
         src = (ROOT / script).read_text()
         out.append({"id": sid, "group": grp, "title": title, "script": script, "desc": desc, "source": src, "note": NOTES.get(sid)})
     return jsonify(steps=out, env=read_env(), env_missing=not (ROOT / "env.sh").exists())
+
+
+@app.post("/api/env")
+def api_env():
+    """Update the non-secret settings in env.sh in place (keeps comments and other lines)."""
+    src = ROOT / "env.sh"
+    if not src.exists():
+        return jsonify(error="env.sh not found. Copy env.sh.example to env.sh first."), 400
+    if ACTIVE["job"]:
+        return jsonify(error="a job is running; wait for it to finish"), 409
+    changes = request.get_json(force=True) or {}
+    for k, v in changes.items():
+        if k not in EDITABLE:
+            return jsonify(error=f"{k} cannot be edited here"), 400
+        if not isinstance(v, str) or not SAFE_VALUE.match(v.strip()):
+            return jsonify(error=f"{k}: only letters, digits and . _ : / @ - and spaces are allowed"), 400
+    text = src.read_text()
+    for k, v in changes.items():
+        v = v.strip()
+        pat = re.compile(rf'^(export {k}=)("[^"\n]*"|[^\s#]*)(.*)$', re.M)
+        if pat.search(text):
+            text = pat.sub(lambda m: f'{m.group(1)}"{v}"{m.group(3)}', text, count=1)
+        else:
+            text = text.rstrip("\n") + f'\nexport {k}="{v}"\n'
+    src.write_text(text)
+    return jsonify(ok=True, env=read_env())
 
 
 @app.post("/api/run")
