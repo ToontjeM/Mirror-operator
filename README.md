@@ -42,6 +42,7 @@ any other OpenShift cluster.
 
 ```bash
 ./ui.sh                       # http://localhost:8096  (UI_PORT to change)
+./ui-stop.sh                  # stop it again
 ```
 
 ![Mirror the EDB Operator UI](images/ui.png)
