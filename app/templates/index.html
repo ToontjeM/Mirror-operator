@@ -93,6 +93,7 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
         <button id="runOne">Run step</button>
         <button id="runRest" class="sec">Run from here to 09</button>
         <button id="runAll" class="sec">Run 00–09</button>
+        <button id="resetBtn" class="sec" title="Clear step status, output and generated files (cluster is not touched)">Reset demo</button>
         <button id="stopBtn" class="stop" style="display:none">Stop</button>
       </div>
     </div>
@@ -155,7 +156,7 @@ function renderStep() {
 
 function setBusy(b) {
   running = b;
-  ['runOne', 'runRest', 'runAll'].forEach(id => $('#' + id).disabled = b);
+  ['runOne', 'runRest', 'runAll', 'resetBtn'].forEach(id => $('#' + id).disabled = b);
   $('#stopBtn').style.display = b ? '' : 'none';
 }
 
@@ -209,6 +210,14 @@ async function start(from, to) {
 $('#runOne').onclick = () => start(sel, sel);
 $('#runRest').onclick = () => start(sel, '09');
 $('#runAll').onclick = () => start('00', '09');
+$('#resetBtn').onclick = async () => {
+  if (!confirm('Reset the demo?\n\nClears step status, the output and the generated files (including oc-mirror\'s working-dir). The cluster and the mirrored images are not touched.')) return;
+  const d = await j('/api/reset', {method: 'POST'});
+  if (d.error) { alert(d.error); return; }
+  stepState = {}; logHTML = ''; offset = 0;
+  try { localStorage.removeItem('mirror.steps'); } catch (e) {}
+  sel = '00'; renderNav(); renderStep(); setTab('out');
+};
 $('#stopBtn').onclick = () => job && j(`/api/jobs/${job}/stop`, {method: 'POST'});
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => setTab(t.dataset.t));
 

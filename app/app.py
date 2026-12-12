@@ -6,6 +6,7 @@ Runs on the host (not in a container) because the scripts need crc, oc, oc-mirro
 """
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -192,6 +193,17 @@ def api_stop(job_id):
         os.killpg(job.proc.pid, signal.SIGTERM)
     except ProcessLookupError:
         pass
+    return jsonify(ok=True)
+
+
+@app.post("/api/reset")
+def api_reset():
+    """Same cleanup as step 00: generated/ and oc-mirror's working-dir. The cluster is not touched."""
+    if ACTIVE["job"]:
+        return jsonify(error="a job is running; stop it first"), 409
+    for p in list(GEN.iterdir()):
+        shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+    shutil.rmtree(ROOT / "mirror-data" / "working-dir", ignore_errors=True)
     return jsonify(ok=True)
 
 

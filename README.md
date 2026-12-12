@@ -34,6 +34,8 @@ AUTO=1 ./run-demo.sh 04 06    # run steps 04-06 without pausing
 | 09 | `09-verify.sh` | prove images came from the mirror |
 | 99 | `99-deprovision.sh` | remove the demo operator + Postgres cluster, then stop OpenShift Local |
 
+`00-provision.sh` first clears `generated/` and `mirror-data/working-dir` (logs, ImageSetConfiguration, cluster-resources from the previous run); the oc-mirror archive and cache are kept.
+
 `00-provision.sh` runs `crc start` when OpenShift Local is not running, and `99-deprovision.sh` ends with
 `crc stop`. Set `MANAGE_CRC=0` (e.g. `MANAGE_CRC=0 ./run-demo.sh`) to leave the cluster alone when targeting
 any other OpenShift cluster.

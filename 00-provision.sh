@@ -3,6 +3,11 @@ source "$(dirname "$0")/lib.sh"
 
 step 00 "Provision: start OpenShift Local and check prerequisites"
 
+say "Start from a clean slate: remove the files a previous run left behind (generated/ and oc-mirror's working-dir),"
+say "so no stale log, ImageSetConfiguration or cluster-resources can be mistaken for this run's output."
+say "The oc-mirror archive and image cache are kept, so mirroring stays fast."
+run 'rm -rf "${GEN:?}"/* "${MIRROR_DIR:?}/working-dir"'
+
 if [ "$MANAGE_CRC" = 1 ]; then
   say "The demo runs on OpenShift Local (crc). Start it if it is not running yet (takes a few minutes),"
   say "then log in as kubeadmin with the credentials crc reports."
