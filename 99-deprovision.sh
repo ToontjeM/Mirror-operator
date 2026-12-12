@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/lib.sh"
 
-step 99 "Cleanup (reset the cluster for the next run)"
+step 99 "Deprovision (reset the cluster for the next run)"
 say "Removes the demo Postgres cluster and operator, and re-enables the default catalogs."
 say "It leaves the IDMS/ITMS, the mirrored CatalogSource and the in-cluster mirror registry in place."
 

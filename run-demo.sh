@@ -14,4 +14,4 @@ for s in [0-9][0-9]-*.sh; do
     bash "$s"
   fi
 done
-echo; echo "Demo complete. Reset with: bash 99-cleanup.sh"
+echo; echo "Demo complete. Reset with: bash 99-deprovision.sh"

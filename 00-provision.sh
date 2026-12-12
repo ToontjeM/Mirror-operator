@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/lib.sh"
 
-step 00 "Prerequisites"
+step 00 "Provision: check prerequisites"
 say "We need oc, oc-mirror (v2), opm, a container CLI (docker/podman) and jq, plus a reachable cluster."
 
 missing=0
