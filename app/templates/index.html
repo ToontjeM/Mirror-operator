@@ -70,6 +70,7 @@ h4:first-child{margin-top:0}
 .chk .n{min-width:150px;font-weight:500}.chk .d{color:var(--slate);font:12px 'Roboto Mono',monospace;word-break:break-all}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Roboto Mono',monospace}
+.crc{border:1px solid var(--mist);border-radius:8px;padding:10px 12px;background:var(--frost)}
 .empty{color:var(--slate);padding:18px;text-align:center;border:1px dashed var(--mist);border-radius:8px}
 .note{background:var(--frost);border:1px solid var(--mist);border-left:4px solid var(--gold);border-radius:8px;padding:8px 12px;margin-top:12px}
 .note b.h{display:block;font:600 11px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
@@ -224,19 +225,30 @@ $('#stopBtn').onclick = () => job && j(`/api/jobs/${job}/stop`, {method: 'POST'}
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => setTab(t.dataset.t));
 
 function setTab(t) {
-  tab = t; clearInterval(statusTimer);
+  tab = t; clearTimeout(statusTimer);
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.t === t));
   if (t === 'out') drawOut();
-  if (t === 'status') { drawStatus(); statusTimer = setInterval(drawStatus, 6000); }
+  if (t === 'status') drawStatus();
   if (t === 'files') drawFiles();
   if (t === 'env') drawEnv();
 }
 
 async function drawStatus() {
+  clearTimeout(statusTimer);
   const d = await j('/api/status'); if (tab !== 'status') return;
-  $('#pane').innerHTML = '<h4>Checks</h4>' + d.checks.map(c =>
-    `<div class="chk"><span class="dot ${c.ok ? 'ok' : 'bad'}"></span><span class="n">${esc(c.name)}</span><span class="d">${esc(c.detail)}</span></div>`).join('')
-    + `<h4 style="margin-top:16px">Objects</h4><pre class="yaml">${esc(d.objects || '')}</pre>`;
+  const c = d.crc || {};
+  let h = '';
+  if (!c.running) {
+    h += `<h4>OpenShift Local</h4><div class="crc"><div class="${c.starting ? 'blink' : ''}"><span class="chip ${c.starting ? '' : 'bad'}">VM ${esc(c.vm || '?')}</span> `
+      + `<span class="chip ${c.starting ? '' : 'bad'}">OpenShift ${esc(c.openshift || '?')}</span> `
+      + `<span class="lead">${c.starting ? 'starting, this takes a few minutes…' : 'not running. Run step 00.'}</span></div>`
+      + (c.progress && c.progress.length ? `<pre class="log" style="min-height:0;margin-top:8px">${c.progress.map(fmtLine).join('\n')}</pre>` : '') + '</div>';
+  }
+  h += '<h4>Checks</h4>' + d.checks.map(x =>
+    `<div class="chk"><span class="dot ${x.ok ? 'ok' : 'bad'}"></span><span class="n">${esc(x.name)}</span><span class="d">${esc(x.detail)}</span></div>`).join('');
+  if (c.running && d.objects) h += `<h4 style="margin-top:16px">Objects</h4><pre class="yaml">${esc(d.objects || '')}</pre>`;
+  $('#pane').innerHTML = h;
+  statusTimer = setTimeout(drawStatus, c.running ? 6000 : 2000);   // poll faster while the cluster comes up
 }
 
 async function drawFiles() {

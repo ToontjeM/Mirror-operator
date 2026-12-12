@@ -4,6 +4,7 @@ Thin layer over the step scripts in the repo root: the UI shows each script and 
 AUTO=1 (no Enter prompts), streaming the output. What is displayed is what runs.
 Runs on the host (not in a container) because the scripts need crc, oc, oc-mirror and podman/docker.
 """
+import json
 import os
 import re
 import shutil
@@ -240,10 +241,31 @@ def api_status():
         checks.append({"name": name, "ok": ok, "detail": out.splitlines()[0][:140] if out else ""})
         return out
 
-    crc = add("OpenShift Local", "crc status -o json | jq -r '.openshiftStatus // empty'", lambda o: o == "Running")
-    if crc != "Running":
-        return jsonify(checks=checks, objects="OpenShift Local is not running. Run step 00.")
-    add("Logged in", "oc whoami --show-server")
+    # OpenShift Local: report VM + OpenShift state, and while a job is running, the tail of its output
+    # (that is where `crc start` prints its progress).
+    rc, raw = sh("crc status -o json", 12)
+    st = {}
+    try:
+        st = json.loads(raw)
+    except ValueError:
+        pass
+    vm, ocp = st.get("crcStatus") or "Unknown", st.get("openshiftStatus") or "Unknown"
+    running = ocp == "Running"
+    job = ACTIVE["job"]
+    progress = []
+    if job and not running:
+        with job.lock:
+            progress = [l for l in job.lines[-40:] if l.strip() and not l.startswith("##")][-14:]
+    checks.append({"name": "OpenShift Local", "ok": running, "detail": f"VM {vm} · OpenShift {ocp}"})
+    crc = {"vm": vm, "openshift": ocp, "running": running, "starting": bool(job) and not running, "progress": progress}
+    if not running:
+        return jsonify(checks=checks, crc=crc, objects="OpenShift Local is not running. Run step 00.")
+    # crc can report OpenShift as Running before `oc` is logged in (step 00 logs in afterwards).
+    # Until then every oc command only prints a kubeconfig error, so show nothing instead of that.
+    server = add("Logged in", "oc whoami --show-server 2>/dev/null")
+    if not checks[-1]["ok"]:
+        checks[-1]["detail"] = "not logged in yet"
+        return jsonify(checks=checks, crc=crc, objects="")
     add("Cluster version", "oc get clusterversion version -o jsonpath='{.status.desired.version}'")
     add("Mirror registry", "oc get deploy mirror-registry -n mirror-registry -o jsonpath='{.status.readyReplicas} ready'",
         lambda o: o.startswith("1"))
@@ -254,9 +276,9 @@ def api_status():
     add("Operator CSV", "oc get csv -n openshift-operators --no-headers -o custom-columns=N:.metadata.name,P:.status.phase | grep -i postgres",
         lambda o: "Succeeded" in o)
     add("Postgres cluster", "oc get pods -n pg-demo --no-headers 2>/dev/null | grep ' Running '")
-    _, objs = sh("oc get catalogsource -n openshift-marketplace; echo; oc get csv -n openshift-operators; echo; "
-                 "oc get cluster,pods -n pg-demo", 20)
-    return jsonify(checks=checks, objects=objs)
+    _, objs = sh("oc get catalogsource -n openshift-marketplace 2>&1; echo; oc get csv -n openshift-operators 2>&1; echo; "
+                 "oc get cluster,pods -n pg-demo 2>&1 | grep -v 'No resources found\\|doesn.t have a resource type'", 20)
+    return jsonify(checks=checks, crc=crc, objects=objs)
 
 
 if __name__ == "__main__":
