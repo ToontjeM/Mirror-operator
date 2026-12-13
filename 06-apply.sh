@@ -11,7 +11,7 @@ FILES=$(ls "$CR"/idms-*.yaml "$CR"/itms-*.yaml "$CR"/cs-*.yaml 2>/dev/null || tr
 if [ -n "$FILES" ]; then
   for f in $FILES; do show_file "$f"; done
 else
-  say "(no cluster-resources yet; run step 05 first)"
+  note "(no cluster-resources yet; run step 05 first)"
 fi
 
 step 06b "Apply them to the cluster"
@@ -22,7 +22,7 @@ run 'oc get catalogsource -n openshift-marketplace'
 # Remember the generated CatalogSource name for step 07.
 if ls "$CR"/cs-*.yaml >/dev/null 2>&1; then
   awk '/^kind: CatalogSource/{f=1} f&&/^  name:/{print $2; exit}' "$CR"/cs-*.yaml > "$GEN/catalogsource-name"
-  say "CatalogSource name: $(cat "$GEN/catalogsource-name")"
+  note "CatalogSource name: $(cat "$GEN/catalogsource-name")"
 fi
 
 step 06c "Wait for the nodes to pick up the registries.conf change"

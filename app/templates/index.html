@@ -75,6 +75,34 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
 .empty{color:var(--slate);padding:18px;text-align:center;border:1px dashed var(--mist);border-radius:8px}
 .note{background:var(--frost);border:1px solid var(--mist);border-left:4px solid var(--gold);border-radius:8px;padding:8px 12px;margin-top:12px}
 .note b.h{display:block;font:600 11px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
+.intro{color:var(--coal);white-space:pre-line;margin:0 0 14px}
+div.sec{border:1px solid var(--mist);border-radius:8px;margin:0 0 12px;overflow:hidden}
+div.sec.done{border-color:#9ccdb9}div.sec.failed{border-color:var(--coral)}div.sec.running{border-color:var(--gold)}
+.sec .sh{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--frost)}
+.sec .sh b{flex:1;font-weight:500}
+.sec .sh .num{width:auto;min-width:34px;height:22px;border-radius:11px;padding:0 8px}
+.sec.done .num{background:var(--green)}.sec.failed .num{background:var(--coral)}
+.sec.running .num{background:var(--gold);color:var(--abyss);animation:pulse 1s infinite}
+.sec .sb{padding:8px 12px 10px}
+.sec .sb p{margin:0 0 8px;white-space:pre-line;color:var(--coal)}
+.sec pre.src{margin:0 0 8px;padding:8px 10px}
+.sec pre.src .wait{color:#7fa3b0}
+.sec .fl{font-size:12px;color:var(--slate)}
+.sec button.run{padding:4px 12px}
+.sec .sh .state{font-size:12px;color:var(--slate);display:flex;align-items:center;gap:6px}
+.sec .sh .state i{width:9px;height:9px;border-radius:50%;background:var(--mist)}
+.sec .sh .state:empty{display:none}
+.sec.done .state{color:var(--green)}.sec.done .state i{background:var(--green)}
+.sec.ran .state i{background:transparent;box-shadow:inset 0 0 0 2px var(--green)}   /* ran: only this page remembers it */
+.sec.failed .state{color:var(--coral)}.sec.failed .state i{background:var(--coral)}
+.sec.running .state i{background:var(--gold)}
+button.blocked{opacity:.35;cursor:not-allowed}
+button.blocked:hover{background:inherit}
+button.sec.blocked:hover{background:#fff}
+.legend{font-size:12px;color:var(--slate);margin:0 0 12px;display:flex;gap:16px;flex-wrap:wrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+.legend .d{background:var(--green)}.legend .r{box-shadow:inset 0 0 0 2px var(--green)}.legend .t{background:var(--mist)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--abyss);color:#fff;padding:10px 16px;border-radius:8px;max-width:70ch;z-index:60;display:none;box-shadow:0 4px 18px rgba(0,0,0,.3)}
 .banner{background:var(--risk);border:1px solid #e9b3a3;border-radius:8px;padding:8px 12px;margin-bottom:12px}
 </style>
 </head>
@@ -102,7 +130,7 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
     </div>
     <div class="note" id="note" style="display:none"></div>
     <div class="grid">
-      <div class="card"><div class="ch">Script <span class="chip" id="scriptName"></span></div><div class="pane"><pre class="src" id="src"></pre></div></div>
+      <div class="card"><div class="ch">Steps <span class="chip" id="scriptName"></span></div><div class="pane" id="secs"></div></div>
       <div class="card">
         <div class="tabs" id="tabs">
           <div class="tab active" data-t="out">Output</div><div class="tab" data-t="status">Live status</div>
@@ -113,6 +141,7 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
     </div>
   </main>
 </div>
+<div id="toast"></div>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -122,25 +151,101 @@ try { stepState = JSON.parse(localStorage.getItem('mirror.steps') || '{}'); } ca
 
 async function j(url, opts) { const r = await fetch(url, opts); return r.json(); }
 
-function highlight(src) {
-  return src.split('\n').map(l => {
-    const e = esc(l);
-    if (/^\s*(run|poll) /.test(l)) return `<span class="run">${e}</span>`;
-    if (/^\s*say /.test(l)) return `<span class="say">${e}</span>`;
-    if (/^\s*step /.test(l)) return `<span class="stp">${e}</span>`;
-    return e;
-  }).join('\n');
+let ST = {done: {}, needs: {}, envneeds: {}, connected: false}, stateKey = '';
+const secOf = id => { for (const s of steps) for (const x of s.sections) if (x.id === id) return x; return null; };
+const titleOf = id => { const x = secOf(id); return x ? `${id} ${x.title}` : id; };
+const runnableIds = s => s.sections.filter(x => x.runnable).map(x => x.id);
+
+// One look for a step. "done"/"to do" come from the cluster, the registry or files (they survive a reload);
+// "ran" is only what this page remembers; "unknown" (no label) means the cluster is not reachable.
+function secView(s, x) {
+  const run = stepState[x.id] || stepState[s.id] || '', d = ST.done[x.id];
+  if (run === 'running') return {cls: 'running', label: 'running'};
+  if (d === true) return {cls: 'done', label: 'done'};
+  if (run === 'failed') return {cls: 'failed', label: 'failed'};
+  if (d === false) return {cls: '', label: 'to do'};
+  if (d === null) return {cls: '', label: ''};
+  return run === 'done' ? {cls: 'done ran', label: 'ran'} : {cls: '', label: ''};
+}
+function stepStatus(s) {
+  const secs = s.sections.filter(x => x.runnable);
+  if (!secs.length) return stepState[s.id] || '';
+  const v = secs.map(x => secView(s, x).cls);
+  if (v.some(c => c.includes('failed'))) return 'failed';
+  if (v.some(c => c.includes('running'))) return 'running';
+  return v.every(c => c.includes('done')) ? 'done' : '';
+}
+
+// What is missing before these steps (in this order) can run? A step another one in the list provides does not count.
+function blockedFor(ids) {
+  const out = [], seen = new Set(), vis = new Set(steps.flatMap(runnableIds)), provided = new Set();
+  const add = (msg) => { if (!seen.has(msg)) { seen.add(msg); out.push(msg); } };
+  for (const id of ids) {
+    for (const g of (ST.needs[id] || [])) {
+      const cand = g.filter(x => vis.has(x));
+      if (cand.length && !cand.some(x => provided.has(x) || ST.done[x] !== false)) add(`${titleOf(cand[0])} is not done yet`);
+    }
+    for (const m of (ST.envneeds[id] || [])) add(m);
+    provided.add(id);
+  }
+  return out;
+}
+function idsFor(from, to, section) {
+  if (section) return [section];
+  return steps.filter(x => x.id >= from && x.id <= to).flatMap(runnableIds);
+}
+// A missing prerequisite is told by the Run button alone: greyed out, with the reasons on hover. A dry run needs no prerequisites.
+function gate(btn, ids) {
+  const why = $('#dry').checked ? [] : blockedFor(ids);
+  btn.classList.toggle('blocked', why.length > 0);
+  btn.setAttribute('aria-disabled', String(why.length > 0));
+  btn.title = why.length ? "Can't run yet: " + why.join('; ') : '';
+}
+function applyGates() {
+  const s = steps.find(x => x.id === sel); if (!s) return;
+  document.querySelectorAll('#secs button.run').forEach(b => gate(b, [b.dataset.sec]));
+  gate($('#runOne'), idsFor(sel, sel));
+  gate($('#runRest'), idsFor(sel, '09'));
+  gate($('#runAll'), idsFor('00', '09'));
+}
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', 5000); }
+
+async function refreshState(fresh) {
+  clearTimeout(refreshState.t);
+  try {
+    const d = await j('/api/state' + (fresh ? '?fresh=1' : ''));
+    const key = JSON.stringify([d.done, d.envneeds, d.connected]);
+    ST = d;
+    if (key !== stateKey) { stateKey = key; if (steps.length) { renderNav(); renderSecs(steps.find(x => x.id === sel)); setBusy(running); } }
+  } catch (e) { /* a dropped poll keeps the last answer */ }
+  refreshState.t = setTimeout(refreshState, 5000);
 }
 
 function renderNav() {
   let last = '', h = '';
   for (const s of steps) {
     if (s.group !== last) { h += `<div class="grp">${s.group}</div>`; last = s.group; }
-    const st = stepState[s.id] || '';
-    h += `<div class="step ${st} ${s.id === sel ? 'active' : ''}" data-id="${s.id}"><div class="num">${s.id}</div><div><b>${s.title}</b><small>${s.desc}</small></div></div>`;
+    h += `<div class="step ${stepStatus(s)} ${s.id === sel ? 'active' : ''}" data-id="${s.id}"><div class="num">${s.id}</div><div><b>${s.title}</b><small>${s.desc}</small></div></div>`;
   }
   $('#nav').innerHTML = h;
   document.querySelectorAll('.step').forEach(e => e.onclick = () => { sel = e.dataset.id; renderNav(); renderStep(); });
+}
+
+function renderSecs(s) {
+  const several = s.sections.filter(x => x.runnable).length > 1;   // one section: the "Run step" button above is enough
+  $('#secs').innerHTML = '<div class="legend"><span><i class="d"></i>done: confirmed by the cluster, the registry or a file</span><span><i class="r"></i>ran: you ran it here, nothing verifies it</span><span><i class="t"></i>to do</span></div>' + s.sections.map(x => {
+    if (!x.runnable) return `<p class="intro">${esc(x.desc)}</p>`;
+    const v = secView(s, x);
+    const cmds = x.cmds.map(c => c.kind === 'wait' ? `<span class="wait"># wait until: ${esc(c.text)}</span>` : esc(c.text)).join('\n');
+    const files = x.files.length ? `<div class="fl">Shows ${x.files.map(f => f.includes('/') ? `<code>${esc(f)}</code>` : esc(f)).join(', ')} in the output</div>` : '';
+    return `<div class="sec ${v.cls}" data-sec="${x.id}"><div class="sh"><span class="num">${x.id}</span><b>${esc(x.title)}</b>`
+      + `<span class="state">${v.label ? `<i></i><span>${v.label}</span>` : ''}</span>`
+      + (several ? `<button class="run" data-sec="${x.id}">Run</button>` : '') + `</div><div class="sb">`
+      + (x.desc ? `<p>${esc(x.desc)}</p>` : '') + (cmds ? `<pre class="src">${cmds}</pre>` : '') + files + `</div></div>`;
+  }).join('');
+  document.querySelectorAll('#secs button.run').forEach(b => b.onclick = () => start(sel, sel, b.dataset.sec));
+  applyGates();
 }
 
 function renderStep() {
@@ -148,7 +253,7 @@ function renderStep() {
   $('#title').textContent = `${s.id} · ${s.title}`;
   $('#desc').textContent = s.desc;
   $('#scriptName').textContent = s.script;
-  $('#src').innerHTML = highlight(s.source);
+  renderSecs(s);
   const n = $('#note'); n.style.display = s.note ? '' : 'none';
   if (s.note) { n.innerHTML = `<b class="h">${s.note[0]}</b>${s.note[1]}`;
     n.querySelectorAll('[data-tab]').forEach(a => a.onclick = e => { e.preventDefault(); setTab(a.dataset.tab); }); }
@@ -160,6 +265,7 @@ function renderStep() {
 function setBusy(b) {
   running = b;
   ['runOne', 'runRest', 'runAll', 'resetBtn'].forEach(id => $('#' + id).disabled = b);
+  document.querySelectorAll('#secs button.run').forEach(x => x.disabled = b);
   $('#stopBtn').style.display = b ? '' : 'none';
 }
 
@@ -173,23 +279,30 @@ function fmtLine(l) {
   return e;
 }
 
+function setKey(key, st) {
+  const sd = steps.find(x => x.id === key);
+  if (sd) { sd.sections.forEach(x => delete stepState[x.id]); }   // a whole-script result replaces its sections'
+  stepState[key] = st;
+}
+const secTitle = (sid, sec) => { const s = steps.find(x => x.id === sid); const x = s && s.sections.find(y => y.id === sec); return x ? `${sec} · ${x.title}` : (s ? `${sid} · ${s.title}` : sid); };
+
 function addLines(lines) {
   for (const l of lines) {
     let m;
-    if ((m = l.match(/^##STEP (\d+)/))) { stepState[m[1]] = 'running'; logHTML += `<span class="stp">\n▶ Step ${m[1]}\n</span>`; }
-    else if ((m = l.match(/^##DONE (\d+)/))) { stepState[m[1]] = 'done'; }
-    else if ((m = l.match(/^##FAILED (\d+) exit (\d+)/))) { stepState[m[1]] = 'failed'; logHTML += `<span class="err">\n✗ Step ${m[1]} failed (exit ${m[2]})\n</span>`; }
+    if ((m = l.match(/^##STEP (\S+) (\S+)/))) { setKey(m[2] !== '-' ? m[2] : m[1], 'running'); logHTML += `<span class="stp">\n▶ ${esc(secTitle(m[1], m[2]))}\n</span>`; }
+    else if ((m = l.match(/^##DONE (\S+) (\S+)/))) { setKey(m[2] !== '-' ? m[2] : m[1], 'done'); }
+    else if ((m = l.match(/^##FAILED (\S+) (\S+) exit (\d+)/))) { setKey(m[2] !== '-' ? m[2] : m[1], 'failed'); logHTML += `<span class="err">\n✗ ${esc(secTitle(m[1], m[2]))} failed (exit ${m[3]})\n</span>`; }
     else if (l.startsWith('##STOPPED')) { logHTML += `<span class="err">\n■ Stopped\n</span>`; for (const k in stepState) if (stepState[k] === 'running') delete stepState[k]; }
     else logHTML += fmtLine(l) + '\n';
   }
   try { localStorage.setItem('mirror.steps', JSON.stringify(stepState)); } catch (e) {}
-  renderNav();
+  renderNav(); renderSecs(steps.find(x => x.id === sel)); setBusy(running);
   if (tab === 'out') drawOut();
 }
 
 function drawOut() {
   const pane = $('#pane'); const stick = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 40;
-  pane.innerHTML = `<pre class="log">${logHTML || '<span class="dim">Press “Run step” to execute the selected script. Output streams here.</span>'}</pre>`;
+  pane.innerHTML = `<pre class="log">${logHTML || '<span class="dim">Press Run on a step to execute it. Output streams here.</span>'}</pre>`;
   if (stick) pane.scrollTop = pane.scrollHeight;
 }
 
@@ -198,18 +311,22 @@ async function poll() {
   const d = await j(`/api/jobs/${job}?offset=${offset}`);
   offset = d.offset; addLines(d.lines);
   if (d.status === 'running') return setTimeout(poll, 500);
-  job = null; setBusy(false); refreshChip();
+  job = null; setBusy(false); refreshChip(); refreshState(true);
 }
 
-async function start(from, to) {
-  logHTML = ''; offset = 0;
+async function start(from, to, section) {
+  const why = $('#dry').checked ? [] : blockedFor(idsFor(from, to, section));
+  if (why.length) return toast("Can't run yet: " + why.join('; '));
+  if (!section) logHTML = '';          // a whole step or range starts a fresh log; one section appends, so you can walk through them
+  offset = 0;
   const d = await j('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({from, to, dry: $('#dry').checked})});
-  if (d.error) { logHTML = `<span class="err">${esc(d.error)}</span>\n`; return setTab('out'); }
-  for (const s of steps) if (s.id >= from && s.id <= to && s.id !== '99') delete stepState[s.id];
+    body: JSON.stringify({from, to, section, dry: $('#dry').checked})});
+  if (d.error) { logHTML += `<span class="err">${esc(d.error)}</span>\n`; return setTab('out'); }
+  if (!section) for (const s of steps) if (s.id >= from && s.id <= to && s.id !== '99') { s.sections.forEach(x => delete stepState[x.id]); delete stepState[s.id]; }
   job = d.job; setBusy(true); setTab('out'); poll();
 }
 
+$('#dry').onchange = applyGates;
 $('#runOne').onclick = () => start(sel, sel);
 $('#runRest').onclick = () => start(sel, '09');
 $('#runAll').onclick = () => start('00', '09');
@@ -219,7 +336,7 @@ $('#resetBtn').onclick = async () => {
   if (d.error) { alert(d.error); return; }
   stepState = {}; logHTML = ''; offset = 0;
   try { localStorage.removeItem('mirror.steps'); } catch (e) {}
-  sel = '00'; renderNav(); renderStep(); setTab('out');
+  sel = '00'; renderNav(); renderStep(); setTab('out'); refreshState(true);
 };
 $('#stopBtn').onclick = () => job && j(`/api/jobs/${job}/stop`, {method: 'POST'});
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => setTab(t.dataset.t));
@@ -270,7 +387,7 @@ function drawEnv() {
     const body = {}; document.querySelectorAll('.env').forEach(i => body[i.dataset.k] = i.value);
     const d = await j('/api/env', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     if (d.error) { $('#envMsg').textContent = d.error; $('#envMsg').style.color = 'var(--coral)'; return; }
-    envRows = d.env; $('#envMsg').textContent = 'Saved.'; $('#envMsg').style.color = 'var(--green)';
+    envRows = d.env; loadSteps(); refreshState(true); $('#envMsg').textContent = 'Saved.'; $('#envMsg').style.color = 'var(--green)';
   };
 }
 
@@ -280,10 +397,15 @@ async function refreshChip() {
   c.className = 'chip ' + (ok ? 'ok' : 'bad'); c.textContent = ok ? 'OpenShift Local running' : 'OpenShift Local not running';
 }
 
-(async () => {
+async function loadSteps() {   // also after Settings change: MODE decides whether step 05 has one section or two
   const d = await j('/api/steps'); steps = d.steps; envRows = d.env;
   $('#envBanner').style.display = d.env_missing ? '' : 'none';
-  renderNav(); renderStep(); drawOut(); refreshChip();
+  const h = location.hash.slice(1); if (steps.some(x => x.id === h)) sel = h;   // e.g. /#01 opens step 01
+  renderNav(); renderStep();
+}
+
+(async () => {
+  await loadSteps(); drawOut(); refreshChip(); refreshState();
   const a = await j('/api/active');   // reattach after a page reload
   if (a.job) { job = a.job; offset = 0; setBusy(true); poll(); }
 })();

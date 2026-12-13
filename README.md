@@ -32,9 +32,12 @@ AUTO=1 ./run-demo.sh 04 06    # run steps 04-06 without pausing
 | 07 | `07-install.sh` | `Subscription` → CSV Succeeded |
 | 08 | `08-deploy-cluster.sh` | create a Postgres `Cluster` |
 | 09 | `09-verify.sh` | prove images came from the mirror |
-| 99 | `99-deprovision.sh` | remove the demo operator + Postgres cluster, then stop OpenShift Local |
+| 99 | `99-deprovision.sh` | back to a fresh start: remove the operator + Postgres cluster, undo the mirror config (IDMS/ITMS, CatalogSource, pull-secret entry, default catalogs), empty the mirror registry, stop OpenShift Local |
 
 `00-provision.sh` first clears `generated/` and `mirror-data/working-dir` (logs, ImageSetConfiguration, cluster-resources from the previous run); the oc-mirror archive and cache are kept.
+
+After `99-deprovision.sh` the steps from 05 on are "to do" again. The registry itself (step 01b-01d: the pod, its route and login,
+the insecure-registry setting) is kept, only its content is emptied, so re-run step 05 but not 01.
 
 `00-provision.sh` runs `crc start` when OpenShift Local is not running, and `99-deprovision.sh` ends with
 `crc stop`. Set `MANAGE_CRC=0` (e.g. `MANAGE_CRC=0 ./run-demo.sh`) to leave the cluster alone when targeting
@@ -49,11 +52,23 @@ any other OpenShift cluster.
 
 ![Mirror the EDB Operator UI](images/ui.png)
 
-A Flask UI (EDB Blue Coal style) on top of the same scripts: pick a step, read its script (commands highlighted),
-and run one step, a range or everything with streamed output. Options: **Dry run**, **MODE** (direct/disk) and **Stop**.
-Extra tabs show live cluster status, the generated files (ImageSetConfiguration, Subscription, IDMS/ITMS, ...)
-and the effective `env.sh` settings (secrets masked). The UI runs steps with `AUTO=1`, so there are no Enter prompts.
+A Flask UI (EDB Blue Coal style) on top of the same scripts. Each script is shown as its separate steps (01a, 01b, ...):
+a short description, only the commands that matter (conditions, loops and file plumbing stay hidden) and a **Run**
+button per step. Output streams into the Output pane. **Run step** runs a whole script, **Run 00-09** the whole demo.
+Other options: **Dry run** and **Stop**. Extra tabs show live cluster status, the generated files and the
+`env.sh` settings (editable, secrets masked, `MODE` is a drop-down). The UI runs steps with `AUTO=1`, so there are no Enter prompts.
 It runs on the host, not in Docker, because the scripts need `crc`, `oc`, `oc-mirror` and `podman`/`docker`.
+
+Every step shows where it stands, like in the cnpg demo: **done** (a green dot: the cluster, the mirror registry or a file
+confirms it, so it survives a reload), **to do**, or **ran** (a hollow ring: you ran it in this page, nothing verifies it, used for
+steps like discovery and verification). A **Run** button is greyed out when what the step needs is missing: hover it to see what
+(for example "06b Apply them to the cluster is not done yet", or an empty `EDB_SUBSCRIPTION_TOKEN`). **Run step**, **Run from here**
+and **Run 00-09** only count what is missing that no earlier step in the same run will provide. A dry run is never blocked.
+The checks are read-only (`oc get`, a registry `_catalog` call, file tests) and live in `app/state.py`, including the list of
+what each step needs.
+
+The UI is generated from the scripts (`step`, `say`, `run`, `poll` and `show_file` lines), so there is one source of truth.
+To run one step from the command line: `ONLY=01b bash 01-registry.sh`.
 
 ## Things to confirm (not verified against a live EDB catalog)
 

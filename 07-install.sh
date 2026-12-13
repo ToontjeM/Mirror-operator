@@ -8,7 +8,8 @@ step 07 "Install the operator from the mirrored catalog"
 say "A Subscription says WHAT we want (package + channel + which catalog)."
 say "OLM then resolves it, creates an InstallPlan, applies the CSV and starts the operator Deployment."
 
-cat > "$GEN/subscription.yaml" <<EOF
+step 07a "Create the Subscription"
+cat > "$GEN/subscription.yaml" <<EOT
 apiVersion: operators.coreos.com/v1alpha1
 kind: Subscription
 metadata:
@@ -20,12 +21,13 @@ spec:
   source: ${CS}
   sourceNamespace: openshift-marketplace
   installPlanApproval: Automatic
-EOF
+EOT
 show_file "$GEN/subscription.yaml"
-
 run 'oc apply -f "$GEN/subscription.yaml"'
+
+step 07b "Wait for OLM to install it"
+say "OLM creates the InstallPlan, then the CSV. We wait for the CSV to reach Succeeded."
+say "The pod spec still names the original registry. IDMS redirects the pull at the node (see step 09)."
 run 'oc get installplan -n openshift-operators'
-say "Waiting for the CSV to reach Succeeded..."
 poll 'oc get csv -n openshift-operators 2>/dev/null | grep -q "cloud-native-postgresql.*Succeeded"' 60 5
 run 'oc get csv,pods -n openshift-operators'
-say "The pod spec still names the original registry. IDMS redirects the pull at the node (see step 09)."

@@ -16,6 +16,8 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
 
+import state
+
 ROOT = Path(__file__).resolve().parent.parent
 GEN = ROOT / "generated"
 PORT = int(os.environ.get("UI_PORT", "8096"))
@@ -54,12 +56,93 @@ SECRET = re.compile(r"(TOKEN|PASSWORD)", re.I)
 FILES = ["imageset-config.yaml", "subscription.yaml", "cluster.yaml", "registry/registry.yaml", "mirror.log"]
 
 
+# ------------------------------------------------------------------ script parser
+# The UI is derived from the scripts, so the two cannot drift apart: `step` starts a section,
+# `say` lines are its description, `run`/`poll` lines are its commands, `show_file` marks a file it shows.
+# Conditions, loops and other plain shell are not shown.
+
+STEP_RE = re.compile(r'^\s*step\s+(\S+)\s+"(.*)"\s*$')
+SAY_RE = re.compile(r'^\s*say\s+"(.*)"\s*$')
+RUN_RE = re.compile(r"^\s*run\s+'(.*)'\s*$")
+POLL_RE = re.compile(r"^\s*poll\s+'(.*)'\s+\d+\s+\d+\s*$")
+FILE_RE = re.compile(r'show_file\s+"([^"]*)"')
+ASSIGN_RE = re.compile(r'^(\w+)="(\$GEN/[^"]*)"\s*$')
+VAR_RE = re.compile(r"\$\{(\w+)(?::-([^}]*))?\}|\$(\w+)")
+# Sections that only apply in some configurations: id -> (setting, values it is shown for)
+SECTION_WHEN = {"05": ("MODE", ["direct"]), "05a": ("MODE", ["disk"]), "05b": ("MODE", ["disk"]),
+                "99d": ("MANAGE_CRC", ["1"])}
+
+
+def _subst(text, env):
+    """Fill in $VAR / ${VAR:-x} with non-secret settings; leave anything unknown as written."""
+    def f(m):
+        name, dflt, bare = m.group(1), m.group(2), m.group(3)
+        key = name or bare
+        if key in env:
+            return env[key]
+        return dflt if dflt is not None else m.group(0)
+    return VAR_RE.sub(f, text)
+
+
+def _describe(lines, env):
+    """say lines -> text. Wrapped lines are joined; blank say = paragraph break; indented lines stay as they are."""
+    out, prev = [], None
+    for raw in lines:
+        t = _subst(raw.replace('\\$', '$').replace('\\"', '"'), env)
+        if t == "":
+            out.append("\n\n")
+        elif out and prev is not None and prev != "" and not prev.startswith(" ") and not t.startswith(" "):
+            out.append(" " + t)
+        elif out and prev != "":
+            out.append("\n" + t)
+        else:
+            out.append(t)
+        prev = t
+    return "".join(out).strip()
+
+
+def parse_script(script, env, only_visible=True):
+    sections, cur, alias = [], None, {}
+    for line in (ROOT / script).read_text().splitlines():
+        m = ASSIGN_RE.match(line)
+        if m:
+            alias[m.group(1)] = m.group(2)
+        m = STEP_RE.match(line)
+        if m:
+            cur = {"id": m.group(1), "title": m.group(2), "say": [], "cmds": [], "files": []}
+            sections.append(cur)
+            continue
+        if cur is None:
+            continue
+        if (m := SAY_RE.match(line)) and "$(" not in m.group(1):
+            cur["say"].append(m.group(1))
+        elif m := RUN_RE.match(line):
+            cur["cmds"].append({"kind": "run", "text": m.group(1)})
+        elif m := POLL_RE.match(line):
+            cur["cmds"].append({"kind": "wait", "text": m.group(1)})
+        elif m := FILE_RE.search(line):
+            ref = m.group(1)
+            ref = alias.get(ref.lstrip("$"), ref)
+            cur["files"].append(ref.replace("$GEN", "generated") if "$" not in ref.replace("$GEN", "") else "the files oc-mirror generated")
+    out = []
+    for sec in sections:
+        when = SECTION_WHEN.get(sec["id"])
+        if only_visible and when and env.get(when[0]) not in when[1]:
+            continue
+        out.append({"id": sec["id"], "title": sec["title"], "desc": _describe(sec["say"], env),
+                    "cmds": sec["cmds"], "files": sec["files"],
+                    "runnable": bool(sec["cmds"] or sec["files"])})
+    if len(out) == 1:        # a script with one section: that section is the whole script
+        out[0]["runnable"] = True
+    return out
+
+
 # ------------------------------------------------------------------ job runner
 
 class Job:
-    def __init__(self, steps, dry):
+    def __init__(self, steps, dry, section=None):
         self.id = uuid.uuid4().hex[:8]
-        self.steps, self.dry = steps, dry
+        self.steps, self.dry, self.section = steps, dry, section
         self.lines, self.status, self.current = [], "running", None
         self.lock = threading.Lock()
         self.proc = None
@@ -75,7 +158,9 @@ ACTIVE = {"job": None}
 
 
 def _pump(job, sid):
-    env = dict(os.environ, AUTO="1", TERM="dumb", PYTHONUNBUFFERED="1")
+    env = dict(os.environ, AUTO="1", GUI="1", TERM="dumb", PYTHONUNBUFFERED="1")
+    if job.section:
+        env["ONLY"] = job.section
     if job.dry:
         env["DRY_RUN"] = "1"
     job.proc = subprocess.Popen(
@@ -100,7 +185,7 @@ def _run(job):
     try:
         for sid in job.steps:
             job.current = sid
-            job.add(f"##STEP {sid} {BY_ID[sid][2]}")
+            job.add(f"##STEP {sid} {job.section or '-'}")
             rc = _pump(job, sid)
             if job.stop:
                 job.status = "stopped"
@@ -108,9 +193,9 @@ def _run(job):
                 return
             if rc != 0:
                 job.status = "failed"
-                job.add(f"##FAILED {sid} exit {rc}")
+                job.add(f"##FAILED {sid} {job.section or '-'} exit {rc}")
                 return
-            job.add(f"##DONE {sid}")
+            job.add(f"##DONE {sid} {job.section or '-'}")
         job.status = "done"
     finally:
         job.current = None
@@ -154,11 +239,16 @@ def index():
 
 @app.get("/api/steps")
 def api_steps():
+    rows = read_env()
+    env = {r["key"]: r["value"] for r in (rows or []) if not SECRET.search(r["key"])}
+    env.setdefault("MODE", "direct")
+    env.setdefault("MANAGE_CRC", "1")
+    env.update(GEN="generated")
     out = []
     for sid, grp, title, script, desc in STEPS:
-        src = (ROOT / script).read_text()
-        out.append({"id": sid, "group": grp, "title": title, "script": script, "desc": desc, "source": src, "note": NOTES.get(sid)})
-    return jsonify(steps=out, env=read_env(), env_missing=not (ROOT / "env.sh").exists())
+        out.append({"id": sid, "group": grp, "title": title, "script": script, "desc": desc,
+                    "sections": parse_script(script, env), "note": NOTES.get(sid)})
+    return jsonify(steps=out, env=rows, env_missing=not (ROOT / "env.sh").exists())
 
 
 @app.post("/api/env")
@@ -199,7 +289,10 @@ def api_run():
     if ACTIVE["job"]:
         return jsonify(error="a job is already running"), 409
     chosen = ids[ids.index(a):ids.index(b) + 1]
-    job = Job(chosen, bool(body.get("dry")))
+    section = body.get("section")
+    if section and not (a == b and any(x["id"] == section for x in parse_script(BY_ID[a][3], {}, only_visible=False))):
+        return jsonify(error="unknown section"), 400
+    job = Job(chosen, bool(body.get("dry")), section or None)
     JOBS[job.id] = job
     ACTIVE["job"] = job
     threading.Thread(target=_run, args=(job,), daemon=True).start()
@@ -240,6 +333,11 @@ def api_reset():
         shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
     shutil.rmtree(ROOT / "mirror-data" / "working-dir", ignore_errors=True)
     return jsonify(ok=True)
+
+
+@app.get("/api/state")
+def api_state():
+    return jsonify(state.get(max_age=0 if request.args.get("fresh") else 3))
 
 
 @app.get("/api/active")

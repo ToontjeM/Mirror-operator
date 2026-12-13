@@ -41,18 +41,27 @@ export CTR
 
 B=$'\033[1m'; BLUE=$'\033[1;34m'; GRN=$'\033[1;32m'; DIM=$'\033[2m'; RST=$'\033[0m'
 
-step() { printf '\n%s== Step %s: %s%s\n' "$BLUE" "$1" "$2" "$RST"; }
-say()  { printf '%s%s%s\n' "$DIM" "$*" "$RST"; }
+# ONLY=<step id> (e.g. ONLY=01b) runs just that section of a script. step/say/note/run/poll/show_file
+# do nothing outside it; plain shell code (mkdir, writing files) still runs, so a section can stand alone.
+# GUI=1 (set by the web UI) hides `say`, because the UI shows that text next to the Run button.
+CUR=""
+in_scope() { [ -z "${ONLY:-}" ] || [ "$CUR" = "$ONLY" ]; }
+
+step() { CUR="$1"; in_scope || return 0; printf '\n%s== Step %s: %s%s\n' "$BLUE" "$1" "$2" "$RST"; }
+say()  { in_scope || return 0; [ "${GUI:-0}" = 1 ] && return 0; printf '%s%s%s\n' "$DIM" "$*" "$RST"; }
+# note: like say, but for text that depends on the run (a result, a condition). Always shown.
+note() { in_scope || return 0; printf '%s%s%s\n' "$DIM" "$*" "$RST"; }
 
 pause() { [ "${AUTO:-0}" = 1 ] || read -r -p "${DIM}[Enter to run]${RST} " _; }
 
 # run '<command string>': show it, wait, execute (unless DRY_RUN=1).
 # The string is shown unexpanded, so secrets in $VARS are never printed.
 run() {
+  in_scope || return 0
   printf '%s$ %s%s\n' "$GRN" "$1" "$RST"
   pause
   if [ "${DRY_RUN:-0}" = 1 ]; then
-    say "(dry run, not executed)"
+    note "(dry run, not executed)"
   else
     eval "$1"
   fi
@@ -60,6 +69,7 @@ run() {
 
 # show_file <path>: display a generated file.
 show_file() {
+  in_scope || return 0
   printf '%s--- %s%s\n' "$DIM" "${1#"$ROOT"/}" "$RST"
   cat "$1"
   printf '%s---%s\n' "$DIM" "$RST"
@@ -68,7 +78,8 @@ show_file() {
 
 # poll '<condition>' <tries> <sleep-seconds>: wait for a shell condition.
 poll() {
-  [ "${DRY_RUN:-0}" = 1 ] && { say "(dry run, would wait for: $1)"; return 0; }
+  in_scope || return 0
+  [ "${DRY_RUN:-0}" = 1 ] && { note "(dry run, would wait for: $1)"; return 0; }
   local i
   for ((i = 0; i < $2; i++)); do
     if eval "$1"; then return 0; fi
@@ -76,4 +87,15 @@ poll() {
   done
   echo "Timed out waiting for: $1" >&2
   return 1
+}
+
+# What the mirror setup added to the cluster, found by pointing at $MIRROR_REGISTRY so nothing else is touched.
+# mirror_resources: IDMS/ITMS as kind/name.  mirror_catalogsources: CatalogSources whose image lives in the mirror.
+mirror_resources() {
+  oc get imagedigestmirrorset,imagetagmirrorset -o json 2>/dev/null | jq -r --arg m "$MIRROR_REGISTRY" \
+    '.items[] | select([.spec.imageDigestMirrors[]?.mirrors[]?, .spec.imageTagMirrors[]?.mirrors[]?] | any(startswith($m))) | (.kind | ascii_downcase) + "/" + .metadata.name'
+}
+mirror_catalogsources() {
+  oc get catalogsource -n openshift-marketplace -o json 2>/dev/null | jq -r --arg m "$MIRROR_REGISTRY" \
+    '.items[] | select((.spec.image // "") | startswith($m)) | .metadata.name'
 }
