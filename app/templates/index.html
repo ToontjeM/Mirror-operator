@@ -88,7 +88,8 @@ div.sec.done{border-color:#9ccdb9}div.sec.failed{border-color:var(--coral)}div.s
 .sec pre.src{margin:0 0 8px;padding:8px 10px}
 .sec pre.src .wait{color:#7fa3b0}
 .sec .fl{font-size:12px;color:var(--slate)}
-.sec button.run{padding:4px 12px}
+.sec button.run,button.mini{padding:4px 12px;text-transform:none;letter-spacing:0}
+.ch .grow{flex:1}
 .sec .sh .state{font-size:12px;color:var(--slate);display:flex;align-items:center;gap:6px}
 .sec .sh .state i{width:9px;height:9px;border-radius:50%;background:var(--mist)}
 .sec .sh .state:empty{display:none}
@@ -130,7 +131,7 @@ button.sec.blocked:hover{background:#fff}
     </div>
     <div class="note" id="note" style="display:none"></div>
     <div class="grid">
-      <div class="card"><div class="ch">Steps <span class="chip" id="scriptName"></span></div><div class="pane" id="secs"></div></div>
+      <div class="card"><div class="ch">Steps <span class="chip" id="scriptName"></span><span class="grow"></span><button id="runAllSecs" class="mini" title="Run every step below, in order">Run all</button></div><div class="pane" id="secs"></div></div>
       <div class="card">
         <div class="tabs" id="tabs">
           <div class="tab active" data-t="out">Output</div><div class="tab" data-t="status">Live status</div>
@@ -205,6 +206,7 @@ function applyGates() {
   const s = steps.find(x => x.id === sel); if (!s) return;
   document.querySelectorAll('#secs button.run').forEach(b => gate(b, [b.dataset.sec]));
   gate($('#runOne'), idsFor(sel, sel));
+  gate($('#runAllSecs'), idsFor(sel, sel));
   gate($('#runRest'), idsFor(sel, '09'));
   gate($('#runAll'), idsFor('00', '09'));
 }
@@ -264,7 +266,7 @@ function renderStep() {
 
 function setBusy(b) {
   running = b;
-  ['runOne', 'runRest', 'runAll', 'resetBtn'].forEach(id => $('#' + id).disabled = b);
+  ['runOne', 'runRest', 'runAll', 'runAllSecs', 'resetBtn'].forEach(id => $('#' + id).disabled = b);
   document.querySelectorAll('#secs button.run').forEach(x => x.disabled = b);
   $('#stopBtn').style.display = b ? '' : 'none';
 }
@@ -331,6 +333,7 @@ async function start(from, to, section) {
 
 $('#dry').onchange = applyGates;
 $('#runOne').onclick = () => start(sel, sel);
+$('#runAllSecs').onclick = () => start(sel, sel);
 $('#runRest').onclick = () => start(sel, '09');
 $('#runAll').onclick = () => start('00', '09');
 $('#resetBtn').onclick = async () => {
