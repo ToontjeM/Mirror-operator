@@ -290,7 +290,10 @@ function addLines(lines) {
   for (const l of lines) {
     let m;
     if ((m = l.match(/^##STEP (\S+) (\S+)/))) { setKey(m[2] !== '-' ? m[2] : m[1], 'running'); logHTML += `<span class="stp">\n▶ ${esc(secTitle(m[1], m[2]))}\n</span>`; }
-    else if ((m = l.match(/^##DONE (\S+) (\S+)/))) { setKey(m[2] !== '-' ? m[2] : m[1], 'done'); }
+    else if ((m = l.match(/^##DONE (\S+) (\S+)/))) {
+      if (m[1] === '99' && m[2] === '-') stepState = {};   // the whole reset ran: back to a fresh start, nothing is "ran" any more
+      else setKey(m[2] !== '-' ? m[2] : m[1], 'done');
+    }
     else if ((m = l.match(/^##FAILED (\S+) (\S+) exit (\d+)/))) { setKey(m[2] !== '-' ? m[2] : m[1], 'failed'); logHTML += `<span class="err">\n✗ ${esc(secTitle(m[1], m[2]))} failed (exit ${m[3]})\n</span>`; }
     else if (l.startsWith('##STOPPED')) { logHTML += `<span class="err">\n■ Stopped\n</span>`; for (const k in stepState) if (stepState[k] === 'running') delete stepState[k]; }
     else logHTML += fmtLine(l) + '\n';

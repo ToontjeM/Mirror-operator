@@ -32,7 +32,7 @@ AUTO=1 ./run-demo.sh 04 06    # run steps 04-06 without pausing
 | 07 | `07-install.sh` | `Subscription` → CSV Succeeded |
 | 08 | `08-deploy-cluster.sh` | create a Postgres `Cluster` |
 | 09 | `09-verify.sh` | prove images came from the mirror |
-| 99 | `99-deprovision.sh` | back to a fresh start: remove the operator + Postgres cluster, undo the mirror config (IDMS/ITMS, CatalogSource, pull-secret entry, default catalogs), empty the mirror registry, stop OpenShift Local |
+| 99 | `99-deprovision.sh` | back to a fresh start: remove the operator + Postgres cluster, undo the mirror config (IDMS/ITMS, CatalogSource, pull-secret entry, default catalogs), empty the mirror registry, clear the generated files, stop OpenShift Local |
 
 `00-provision.sh` first clears `generated/` and `mirror-data/working-dir` (logs, ImageSetConfiguration, cluster-resources from the previous run); the oc-mirror archive and cache are kept.
 

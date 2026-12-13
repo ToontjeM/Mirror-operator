@@ -70,7 +70,7 @@ ASSIGN_RE = re.compile(r'^(\w+)="(\$GEN/[^"]*)"\s*$')
 VAR_RE = re.compile(r"\$\{(\w+)(?::-([^}]*))?\}|\$(\w+)")
 # Sections that only apply in some configurations: id -> (setting, values it is shown for)
 SECTION_WHEN = {"05": ("MODE", ["direct"]), "05a": ("MODE", ["disk"]), "05b": ("MODE", ["disk"]),
-                "99d": ("MANAGE_CRC", ["1"])}
+                "99e": ("MANAGE_CRC", ["1"])}
 
 
 def _subst(text, env):

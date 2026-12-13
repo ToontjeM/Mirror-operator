@@ -30,8 +30,13 @@ say "The registry keeps its images in an emptyDir, so restarting its pod empties
 say "so you can mirror again without redoing step 01."
 run 'if oc get deploy/mirror-registry -n mirror-registry -o name >/dev/null 2>&1; then oc rollout restart deploy/mirror-registry -n mirror-registry && oc rollout status deploy/mirror-registry -n mirror-registry --timeout=120s; else echo "no mirror registry to empty"; fi'
 
+step 99d "Remove the files this run generated"
+say "Clears generated/ (ImageSetConfiguration, credentials, manifests) and oc-mirror's working-dir, the same clean slate step 00a makes."
+say "The oc-mirror archive and image cache stay, so mirroring again stays fast."
+run 'rm -rf "${GEN:?}"/* "${MIRROR_DIR:?}/working-dir"'
+
 if [ "$MANAGE_CRC" = 1 ]; then
-  step 99d "Stop OpenShift Local"
+  step 99e "Stop OpenShift Local"
   say "Frees the 10 CPUs and 16 GB of RAM the VM holds. Cluster state stays on disk for the next 'crc start'."
   run 'crc stop'
 fi
