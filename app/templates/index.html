@@ -334,7 +334,7 @@ $('#runOne').onclick = () => start(sel, sel);
 $('#runRest').onclick = () => start(sel, '09');
 $('#runAll').onclick = () => start('00', '09');
 $('#resetBtn').onclick = async () => {
-  if (!confirm('Reset the demo?\n\nClears step status, the output and the generated files (including oc-mirror\'s working-dir). The cluster and the mirrored images are not touched.')) return;
+  if (!confirm('Reset the demo?\n\nClears step status, the output and the generated files (including oc-mirror\'s working-dir and the disk-mode archive). The cluster and the mirrored images are not touched.')) return;
   const d = await j('/api/reset', {method: 'POST'});
   if (d.error) { alert(d.error); return; }
   stepState = {}; logHTML = ''; offset = 0;

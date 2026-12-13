@@ -326,12 +326,14 @@ def api_stop(job_id):
 
 @app.post("/api/reset")
 def api_reset():
-    """Same cleanup as step 00: generated/ and oc-mirror's working-dir. The cluster is not touched."""
+    """Same cleanup as step 00a: generated/, oc-mirror's working-dir and the disk-mode archive. The cluster is not touched."""
     if ACTIVE["job"]:
         return jsonify(error="a job is running; stop it first"), 409
     for p in list(GEN.iterdir()):
         shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
     shutil.rmtree(ROOT / "mirror-data" / "working-dir", ignore_errors=True)
+    for f in (ROOT / "mirror-data").glob("mirror_*.tar"):      # the disk-mode archive
+        f.unlink()
     return jsonify(ok=True)
 
 

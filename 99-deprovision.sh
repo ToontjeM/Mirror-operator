@@ -31,9 +31,9 @@ say "so you can mirror again without redoing step 01."
 run 'if oc get deploy/mirror-registry -n mirror-registry -o name >/dev/null 2>&1; then oc rollout restart deploy/mirror-registry -n mirror-registry && oc rollout status deploy/mirror-registry -n mirror-registry --timeout=120s; else echo "no mirror registry to empty"; fi'
 
 step 99d "Remove the files this run generated"
-say "Clears generated/ (ImageSetConfiguration, credentials, manifests) and oc-mirror's working-dir, the same clean slate step 00a makes."
-say "The oc-mirror archive and image cache stay, so mirroring again stays fast."
-run 'rm -rf "${GEN:?}"/* "${MIRROR_DIR:?}/working-dir"'
+say "Clears generated/ (ImageSetConfiguration, credentials, manifests), oc-mirror's working-dir and the disk-mode archive,"
+say "the same clean slate step 00a makes. oc-mirror's image cache (~/.oc-mirror) stays, so mirroring again is still fast."
+run 'rm -rf "${GEN:?}"/* "${MIRROR_DIR:?}/working-dir" "${MIRROR_DIR:?}"/mirror_*.tar'
 
 if [ "$MANAGE_CRC" = 1 ]; then
   step 99e "Stop OpenShift Local"

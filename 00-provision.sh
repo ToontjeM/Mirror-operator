@@ -4,10 +4,10 @@ source "$(dirname "$0")/lib.sh"
 step 00 "Provision: start OpenShift Local and check prerequisites"
 
 step 00a "Clean slate"
-say "Remove the files a previous run left behind (generated/ and oc-mirror's working-dir),"
-say "so no stale log, ImageSetConfiguration or cluster-resources can be mistaken for this run's output."
-say "The oc-mirror archive and image cache are kept, so mirroring stays fast."
-run 'rm -rf "${GEN:?}"/* "${MIRROR_DIR:?}/working-dir"'
+say "Remove the files a previous run left behind (generated/, oc-mirror's working-dir and the disk-mode archive),"
+say "so no stale log, ImageSetConfiguration, cluster-resources or archive can be mistaken for this run's output."
+say "oc-mirror's image cache (~/.oc-mirror) is kept, so mirroring stays fast."
+run 'rm -rf "${GEN:?}"/* "${MIRROR_DIR:?}/working-dir" "${MIRROR_DIR:?}"/mirror_*.tar'
 
 step 00b "Start OpenShift Local"
 say "The demo runs on OpenShift Local (crc). Start it if it is not running yet (takes a few minutes),"
