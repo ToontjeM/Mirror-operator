@@ -59,6 +59,9 @@ Other options: **Dry run** and **Stop**. Extra tabs show live cluster status, th
 `env.sh` settings (editable, secrets masked, `MODE` is a drop-down). The UI runs steps with `AUTO=1`, so there are no Enter prompts.
 It runs on the host, not in Docker, because the scripts need `crc`, `oc`, `oc-mirror` and `podman`/`docker`.
 
+The **Intro** page (the first entry in the left navigation, and the landing page) explains what the demo does, what each panel is for, and why
+there is a Network traffic panel.
+
 Every step shows where it stands, like in the cnpg demo: **done** (a green dot: the cluster, the mirror registry or a file
 confirms it, so it survives a reload), **to do**, or **ran** (a hollow ring: you ran it in this page, nothing verifies it, used for
 steps like discovery and verification). A **Run** button is greyed out when what the step needs is missing: hover it to see what

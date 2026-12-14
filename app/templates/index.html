@@ -77,6 +77,21 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
 body.popout nav,body.popout .head,body.popout #note,body.popout #envBanner,body.popout .tabs,body.popout .grid>.card:first-child{display:none}
 body.popout .layout{display:block}body.popout .grid{display:block}body.popout .pane{max-height:none}
 .evbox{max-height:340px;overflow:auto;border:1px solid var(--mist);border-radius:8px}.evbox th{position:sticky;top:0;background:var(--frost);z-index:1}
+.step.intro .num{background:var(--gold);color:var(--abyss)}
+body.intro-mode .head,body.intro-mode #note,body.intro-mode .grid{display:none}
+#intro{display:none;max-width:980px}body.intro-mode #intro{display:block}
+#intro h2{font:700 26px 'Roboto Condensed';letter-spacing:.02em;text-transform:uppercase;color:var(--coal);margin:6px 0 4px}
+#intro h3{font:600 13px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate);margin:26px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--mist)}
+#intro p,#intro li{line-height:1.55}#intro ul,#intro ol{margin:6px 0 6px 20px;padding:0}
+#intro .big{font-size:15px;color:var(--coal)}
+#intro table.pn td:first-child{white-space:nowrap;font-weight:600;color:var(--coal);width:190px;vertical-align:top}
+#intro table.pn td{font:14px/1.5 'Roboto',sans-serif;padding:7px 10px 7px 0;border-bottom:1px solid var(--frost);vertical-align:top}
+#intro .flow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#intro .flow div{flex:1;min-width:170px;border:1px solid var(--mist);border-radius:8px;padding:9px 11px;background:#fff}
+#intro .flow b{display:block;font:600 12px 'Roboto Condensed';letter-spacing:.1em;text-transform:uppercase;color:var(--slate)}
+#intro .flow small{color:var(--slate)}
+#intro .why{background:var(--frost);border:1px solid var(--mist);border-left:4px solid var(--gold);border-radius:8px;padding:10px 14px;margin:10px 0}
+#intro .cta{margin:22px 0 40px;display:flex;gap:10px}
 .verdict{border-radius:8px;padding:12px 14px;border:1px solid;display:flex;gap:14px;align-items:center;margin-bottom:10px}
 .verdict.ok{background:var(--good);border-color:#9ccdb9}.verdict.bad{background:var(--risk);border-color:#e9b3a3}.verdict.idle{background:var(--frost);border-color:var(--mist)}
 .verdict .big{font-size:30px;font-weight:700;line-height:1}.verdict.ok .big{color:var(--green)}.verdict.bad .big{color:var(--coral)}
@@ -133,6 +148,51 @@ button.sec.blocked:hover{background:#fff}
   <nav id="nav"></nav>
   <main>
     <div class="banner" id="envBanner" style="display:none">env.sh is missing. Run <code>cp env.sh.example env.sh</code> and edit it, or tick <b>Dry run</b> to rehearse.</div>
+    <div id="intro">
+      <h2>Mirror the EDB operator, then prove the cluster never calls home</h2>
+      <p class="big">This demo takes the <b>EDB Postgres for Kubernetes</b> operator and its Postgres image out of EDB's registry, copies
+      them once into a <b>private registry</b> with <code>oc-mirror v2</code>, and runs everything on OpenShift Local from there.
+      The cluster is then told to pull only from that private registry, so it works without reaching the internet.</p>
+
+      <h3>What we are doing</h3>
+      <p>Disconnected and locked-down environments cannot pull from <code>docker.enterprisedb.com</code> or <code>registry.redhat.io</code>
+      at install time or at run time. Mirroring solves that: read from the source once, serve from inside afterwards. The steps on the left follow that story:</p>
+      <div class="flow">
+        <div><b>Setup · 00–02</b><small>Start OpenShift Local, create a private registry inside the cluster, log in to Red Hat, EDB and the registry.</small></div>
+        <div><b>Mirror · 03–05</b><small>Find the operator package and channel, describe what to copy, run oc-mirror to the private registry (directly, or via an archive for air gaps).</small></div>
+        <div><b>Cluster · 06–08</b><small>Tell the cluster to use the mirror (image mirror sets, catalog source, pull secret, default catalogs off), install the operator through OLM, create a Postgres cluster.</small></div>
+        <div><b>Verify · 09</b><small>Show that the operator and Postgres images came from the mirror registry.</small></div>
+        <div><b>Reset · 99</b><small>Put everything back, so the demo can start from a clean slate.</small></div>
+      </div>
+      <p>Two settings matter: <code>CHANNEL</code> / <code>CHANNELS</code> (which operator versions to mirror) and <code>MODE</code>
+      (<b>direct</b>: one hop, quick; <b>disk</b>: mirror to an archive first, then push it, the air-gap story). Both live in the Settings tab.</p>
+
+      <h3>What is on the screen</h3>
+      <table class="pn">
+        <tr><td>Left navigation</td><td>The steps, grouped as above. A green dot means the cluster, the registry or a file confirms the step is done. A hollow ring means you ran it here but nothing can verify it.</td></tr>
+        <tr><td>Header buttons</td><td><b>Dry run</b> shows what would run without running it. <b>Run step</b>, <b>Run from here to 09</b> and <b>Run 00–09</b> run the scripts. <b>Reset demo</b> (red) clears the output, the generated files, oc-mirror's working directory and the disk-mode archive; the cluster is not touched. <b>Stop</b> stops a running job. The chip at the top right shows whether OpenShift Local is running.</td></tr>
+        <tr><td>Steps card</td><td>One block per sub-step (01a, 01b, …) with the commands it runs, a <b>Run</b> button, and a <i>to do</i> / <i>done</i> / <i>ran</i> label. A Run button is greyed out when something it needs is missing; hover to see what. <b>Run all</b> runs every block of the step.</td></tr>
+        <tr><td>Output</td><td>The log of what you ran, as the real commands print it.</td></tr>
+        <tr><td>Live status</td><td>Read-only checks of the environment: OpenShift Local (with start-up progress), the mirror registry, the mirror mappings, the operator and the Postgres cluster, plus the main objects.</td></tr>
+        <tr><td>Network traffic</td><td>Which hostnames the environment talks to, and when. See the next section. The ↗ icon opens it in its own window.</td></tr>
+        <tr><td>Generated files</td><td>The files the steps produce: the ImageSetConfiguration, the Subscription, the Cluster, the mirror log and oc-mirror's cluster resources.</td></tr>
+        <tr><td>Settings</td><td>The values from <code>env.sh</code> that are safe to edit here. Secrets (token, password) stay read-only; edit <code>env.sh</code> for those.</td></tr>
+      </table>
+      <p class="lead">Everything in the UI is generated from the step scripts in the repository, so the command line and the UI always do the same thing.</p>
+
+      <h3>Why there is a Network traffic panel</h3>
+      <div class="why"><b>The question it answers:</b> "After you mirrored the operator and the Postgres images, is the cluster <i>still</i> reaching out to EDB's repositories?"
+      Saying no is easy. The panel lets you show it.</div>
+      <p>It looks at the environment from two sides, and keeps them apart on purpose:</p>
+      <ul>
+        <li><b>Cluster (the OpenShift Local VM and everything in it).</b> A small observer runs inside the VM and records every DNS lookup, TLS server name and new TCP connection that leaves the node, pods included. The big number at the top counts how many of those were an EDB hostname. After the mirror is in place it should stay at <b>0</b>; the cluster should only talk to itself and to the mirror registry (<code>api.crc.testing</code>), which are listed as <i>internal</i>, apart from OpenShift's own housekeeping (see the last paragraph).</li>
+        <li><b>This machine.</b> During steps 03 and 05, <code>opm</code> and <code>oc-mirror</code> go through a logging proxy. This is where <code>docker.enterprisedb.com</code> and <code>registry.redhat.io</code> <i>do</i> show up, and that is expected: mirroring has to read from the source once. It is the only place they appear.</li>
+      </ul>
+      <p><b>How to use it in the demo.</b> Start the UI before OpenShift Local so the observer sees the whole run. Run the steps. Then open the panel: use <b>Hide idle</b> and the <b>Step</b> filter to see which hostnames each step touched, and the hostname filter (<i>External</i> / <i>Internal</i>) to focus on what leaves the environment. <b>Test the observer</b> makes the VM fetch <code>example.com</code>, a neutral host, to show that the observer is not blind. <b>Clear</b> starts a fresh window.</p>
+      <p><b>What it does and does not show.</b> It records hostnames (DNS, TLS server name, connection), not the content of the traffic. It only sees what happens while it runs, and the counter says since when. A lookup of an EDB name counts as contact even without a connection; the DNS / TLS / TCP columns let you tell them apart. OpenShift itself may contact Red Hat hosts such as <code>api.openshift.com</code> (telemetry and update checks). Those are not EDB and are listed under Red Hat / Quay.</p>
+
+      <div class="cta"><button id="introStart">Start with step 00</button><button id="introNet" class="sec">Open Network traffic</button></div>
+    </div>
     <div class="head">
       <div class="t"><h2 id="title"></h2><p class="lead" id="desc"></p></div>
       <div class="acts">
@@ -161,7 +221,7 @@ button.sec.blocked:hover{background:#fff}
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-let steps = [], envRows = null, sel = '00', tab = 'out', job = null, offset = 0, running = false;
+let steps = [], envRows = null, sel = 'intro', tab = 'out', job = null, offset = 0, running = false;
 let logHTML = '', stepState = {}, statusTimer = null;
 try { stepState = JSON.parse(localStorage.getItem('mirror.steps') || '{}'); } catch (e) {}
 
@@ -240,7 +300,7 @@ async function refreshState(fresh) {
 }
 
 function renderNav() {
-  let last = '', h = '';
+  let last = '', h = `<div class="step intro ${sel === 'intro' ? 'active' : ''}" data-id="intro"><div class="num">i</div><div><b>Intro</b><small>What this demo does and why</small></div></div>`;
   for (const s of steps) {
     if (s.group !== last) { h += `<div class="grp">${s.group}</div>`; last = s.group; }
     h += `<div class="step ${stepStatus(s)} ${s.id === sel ? 'active' : ''}" data-id="${s.id}"><div class="num">${s.id}</div><div><b>${s.title}</b><small>${s.desc}</small></div></div>`;
@@ -250,6 +310,7 @@ function renderNav() {
 }
 
 function renderSecs(s) {
+  if (!s) return;
   const several = s.sections.filter(x => x.runnable).length > 1;   // one section: the "Run step" button above is enough
   $('#secs').innerHTML = '<div class="legend"><span><i class="d"></i>done: confirmed by the cluster, the registry or a file</span><span><i class="r"></i>ran: you ran it here, nothing verifies it</span><span><i class="t"></i>to do</span></div>' + s.sections.map(x => {
     if (!x.runnable) return `<p class="intro">${esc(x.desc)}</p>`;
@@ -266,6 +327,9 @@ function renderSecs(s) {
 }
 
 function renderStep() {
+  document.body.classList.toggle('intro-mode', sel === 'intro');
+  if (sel === 'intro') { history.replaceState(null, '', '#intro'); return; }
+  if (location.hash === '#intro') history.replaceState(null, '', location.pathname + location.search);
   const s = steps.find(x => x.id === sel);
   $('#title').textContent = `${s.id} · ${s.title}`;
   $('#desc').textContent = s.desc;
@@ -347,6 +411,8 @@ async function start(from, to, section) {
 }
 
 $('#dry').onchange = applyGates;
+$('#introStart').onclick = () => { sel = '00'; renderNav(); renderStep(); };
+$('#introNet').onclick = () => { sel = '00'; renderNav(); renderStep(); setTab('net'); };
 $('#runOne').onclick = () => start(sel, sel);
 $('#runAllSecs').onclick = () => start(sel, sel);
 $('#runRest').onclick = () => start(sel, '09');
@@ -490,7 +556,7 @@ async function refreshChip() {
 async function loadSteps() {   // also after Settings change: MODE decides whether step 05 has one section or two
   const d = await j('/api/steps'); steps = d.steps; envRows = d.env;
   $('#envBanner').style.display = d.env_missing ? '' : 'none';
-  const h = location.hash.slice(1); if (steps.some(x => x.id === h)) sel = h;   // e.g. /#01 opens step 01
+  const h = location.hash.slice(1); if (h === 'intro' || steps.some(x => x.id === h)) sel = h;   // e.g. /#01 opens step 01
   renderNav(); renderStep();
 }
 
@@ -500,6 +566,7 @@ $('#netPop').onclick = e => {      // a real window, not a tab; the pane keeps r
 };
 if (new URLSearchParams(location.search).get('popout') === 'net') {
   document.body.classList.add('popout'); document.title = 'Network traffic';
+  sel = '00';      // the popout never shows the Intro
   loadSteps().then(() => setTab('net')); refreshChip();     // titles of the steps are needed for the Step column and filter
 } else
 (async () => {
