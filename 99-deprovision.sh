@@ -12,18 +12,19 @@ fi
 
 step 99a "Remove the Postgres cluster and the operator"
 say "Deletes the demo Cluster and its namespace, then the Subscription and the operator's CSV."
-run 'oc delete cluster pg-demo -n pg-demo --ignore-not-found; oc delete namespace pg-demo --ignore-not-found'
+run 'oc delete cluster pg-demo -n pg-demo --ignore-not-found; oc delete namespace pg-demo --ignore-not-found; oc delete namespace pg-locked --ignore-not-found'
 run 'oc delete subscription "$PACKAGE" -n openshift-operators --ignore-not-found'
 run 'oc delete csv -n openshift-operators -l "operators.coreos.com/${PACKAGE}.openshift-operators" --ignore-not-found'
 
 step 99b "Undo the mirror configuration"
 say "Removes the IDMS/ITMS and the CatalogSource that point at the mirror, takes the mirror login out of the cluster pull secret"
-say "and turns the default catalogs back on. Only objects that point at \$MIRROR_REGISTRY are touched."
+say "turns the default catalogs back on and removes the allowedRegistries lock from step 11. Only objects that point at \$MIRROR_REGISTRY are touched."
 run 'for r in $(mirror_resources); do oc delete "$r" --ignore-not-found; done'
 run 'for c in $(mirror_catalogsources); do oc delete catalogsource "$c" -n openshift-marketplace --ignore-not-found; done'
 run 'oc get secret/pull-secret -n openshift-config --template="{{index .data \".dockerconfigjson\" | base64decode}}" | jq --arg r "$MIRROR_REGISTRY" "del(.auths[\$r])" > "$GEN/pull-secret.json"'
 run 'oc set data secret/pull-secret -n openshift-config --from-file=.dockerconfigjson="$GEN/pull-secret.json"'
 run 'oc patch OperatorHub cluster --type merge -p "{\"spec\":{\"disableAllDefaultSources\":false}}"'
+run 'oc patch image.config.openshift.io/cluster --type merge -p "{\"spec\":{\"registrySources\":{\"allowedRegistries\":null}}}"'
 
 step 99c "Empty the mirror registry"
 say "The registry keeps its images in an emptyDir, so restarting its pod empties it. The registry, its route and its login stay,"

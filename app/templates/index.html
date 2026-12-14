@@ -162,6 +162,7 @@ button.sec.blocked:hover{background:#fff}
         <div><b>Mirror · 03–05</b><small>Find the operator package and channel, describe what to copy, run oc-mirror to the private registry (directly, or via an archive for air gaps).</small></div>
         <div><b>Cluster · 06–08</b><small>Tell the cluster to use the mirror (image mirror sets, catalog source, pull secret, default catalogs off), install the operator through OLM, create a Postgres cluster.</small></div>
         <div><b>Verify · 09</b><small>Show that the operator and Postgres images came from the mirror registry.</small></div>
+        <div><b>Optional · 10–11</b><small>Rewrite the catalog so no image is named after EDB (10), then lock the cluster to the mirror without allowing EDB and run Postgres (11).</small></div>
         <div><b>Reset · 99</b><small>Put everything back, so the demo can start from a clean slate.</small></div>
       </div>
       <p>Two settings matter: <code>CHANNEL</code> / <code>CHANNELS</code> (which operator versions to mirror) and <code>MODE</code>
@@ -282,7 +283,7 @@ function applyGates() {
   document.querySelectorAll('#secs button.run').forEach(b => gate(b, [b.dataset.sec]));
   gate($('#runOne'), idsFor(sel, sel));
   gate($('#runAllSecs'), idsFor(sel, sel));
-  gate($('#runRest'), idsFor(sel, '09'));
+  gate($('#runRest'), sel > '09' ? [] : idsFor(sel, '09'));
   gate($('#runAll'), idsFor('00', '09'));
 }
 let toastTimer;
@@ -339,7 +340,7 @@ function renderStep() {
   if (s.note) { n.innerHTML = `<b class="h">${s.note[0]}</b>${s.note[1]}`;
     n.querySelectorAll('[data-tab]').forEach(a => a.onclick = e => { e.preventDefault(); setTab(a.dataset.tab); }); }
   $('#runOne').textContent = sel === '99' ? 'Run deprovision' : 'Run step';
-  $('#runRest').style.display = sel === '99' ? 'none' : '';
+  $('#runRest').style.display = sel >= '10' ? 'none' : '';   // 10, 11 are optional extras after 09, 99 stands alone
   setBusy(running);
 }
 

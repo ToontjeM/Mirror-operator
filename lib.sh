@@ -99,3 +99,11 @@ mirror_catalogsources() {
   oc get catalogsource -n openshift-marketplace -o json 2>/dev/null | jq -r --arg m "$MIRROR_REGISTRY" \
     '.items[] | select((.spec.image // "") | startswith($m)) | .metadata.name'
 }
+
+# Architecture of the cluster nodes (arm64 on Apple silicon, amd64 otherwise). The rewritten catalog image is built for it.
+cluster_arch() {
+  oc get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}' 2>/dev/null
+}
+
+# Name of the CatalogSource that serves the rewritten catalog (step 10).
+REWRITTEN_CS="cs-rewritten-catalog"

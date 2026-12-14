@@ -32,6 +32,8 @@ AUTO=1 ./run-demo.sh 04 06    # run steps 04-06 without pausing
 | 07 | `07-install.sh` | `Subscription` → CSV Succeeded |
 | 08 | `08-deploy-cluster.sh` | create a Postgres `Cluster` |
 | 09 | `09-verify.sh` | prove images came from the mirror |
+| 10 | `10-rewrite.sh` | optional: rewrite the catalog and its bundles so no image is named after EDB, publish it to the mirror and install the operator from it |
+| 11 | `11-lockdown.sh` | optional proof: set `allowedRegistries` to the mirror only (EDB left out), run Postgres, show an EDB-named image is refused |
 | 99 | `99-deprovision.sh` | back to a fresh start: remove the operator + Postgres cluster, undo the mirror config (IDMS/ITMS, CatalogSource, pull-secret entry, default catalogs), empty the mirror registry, clear the generated files and the archive, stop OpenShift Local |
 
 `00-provision.sh` first clears `generated/` and `mirror-data/working-dir` and the disk-mode archive `mirror-data/mirror_*.tar` (logs, ImageSetConfiguration, cluster-resources from the previous run); oc-mirror's image cache in `~/.oc-mirror` is kept.
@@ -89,6 +91,23 @@ The **Network traffic** tab answers that with evidence, from two vantage points.
 **Test the observer** makes the VM fetch `https://example.com`, so you can show that the observer is not blind. **Clear** starts
 a fresh window. The observer only sees traffic from the moment it runs, so start the UI before `crc start` to cover the whole demo.
 RHCOS has no `tcpdump`, hence the Python observer (the VM ships `python3`). The observer stops when the UI stops (`./ui-stop.sh`).
+
+### Clusters that restrict registries (`allowedRegistries`)
+
+oc-mirror leaves the original image names (`docker.enterprisedb.com/...`) inside the catalog and the bundles and relies on the IDMS/ITMS to redirect
+the pull. A node checks the **name** it is asked to pull, for example against `allowedRegistries`, not where the bytes come from. So on a cluster that
+only allows its own registries the pull is rejected (`Source image rejected: ... is rejected by policy`) unless `docker.enterprisedb.com` is allowed,
+even though the bytes come from the mirror and the node does not contact EDB.
+
+Two optional steps show a way around it:
+
+- **10** rewrites the mirrored catalog and each bundle image so they name the mirror instead of the source registry (`tools/rewrite_catalog.py`),
+  publishes the result as a second catalog and installs the operator from it. Digests are preserved, so it is the same operator image under a new name.
+- **11** sets `allowedRegistries` to the mirror (plus the platform's own registries, no EDB), runs a Postgres cluster whose images are all named after the
+  mirror, and shows that the same operator image under its EDB name is refused, the customer's error, without contacting EDB. It removes the lock again at the end.
+
+Not verified: that EDB supports a modified bundle. Ask EDB before using this outside a demo. The Postgres operand image must also be named after the
+mirror (`spec.imageName`, step 11 does this), because the operator's built-in default would name EDB.
 
 ## Things to confirm (not verified against a live EDB catalog)
 

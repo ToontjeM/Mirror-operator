@@ -28,6 +28,8 @@ NEEDS = {
     "07a": [["00b"], ["06b"]], "07b": [["07a"]],
     "08a": [["07b"]], "08b": [["08a"]],
     "09a": [["08b"]], "09b": [["08b"]], "09c": [["08b"]], "09d": [["08b"]],
+    "10a": [["05", "05b"]], "10b": [["10a"]], "10c": [["10b"]], "10d": [["00b"], ["10b"]], "10e": [["00b"], ["10d"]], "10f": [["00b"], ["10e"]],
+    "11a": [["00b"]], "11b": [["00b"], ["10f"]], "11c": [["11b"]], "11d": [["11b"]], "11e": [["00b"], ["11b"]], "11f": [["00b"]],
 }
 
 _ENV = 'set -a; source ./env.sh >/dev/null 2>&1; : "${MIRROR_DIR:=$PWD/mirror-data}"; '
@@ -95,6 +97,10 @@ def compute():
         "mirrors": lambda: _ok("oc get imagedigestmirrorset,imagetagmirrorset --no-headers 2>/dev/null | grep -q ."),
         "catsrc": lambda: (GEN / "catalogsource-name").is_file() and _ok(f'oc get catalogsource "$(cat {GEN}/catalogsource-name)" -n openshift-marketplace'),
         "pullsecret": lambda: _ok("oc get secret pull-secret -n openshift-config -o jsonpath='{.data.\\.dockerconfigjson}' | base64 -d | jq -e --arg r \"$MIRROR_REGISTRY\" '.auths|has($r)' >/dev/null", env=True),
+        "rw_image": lambda: _ok('curl -sf -m 4 -I -u "$MIRROR_USER:$MIRROR_PASSWORD" -H "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" "http://$MIRROR_REGISTRY/v2/redhat/certified-operator-index/manifests/v${OCP_MINOR}-rewritten"', env=True, timeout=8),
+        "rw_cs": lambda: _ok('oc get catalogsource cs-rewritten-catalog -n openshift-marketplace', timeout=8),
+        "rw_sub": lambda: _sh("oc get subscription -n openshift-operators -o jsonpath='{.items[*].spec.source}'")[1].find("cs-rewritten-catalog") >= 0,
+        "allowed": lambda: _ok('oc get image.config.openshift.io/cluster -o jsonpath=\'{.spec.registrySources.allowedRegistries}\' | grep -qF "$MIRROR_REGISTRY"', env=True),
         "hub": lambda: _sh("oc get operatorhub cluster -o jsonpath='{.spec.disableAllDefaultSources}'")[1] == "true",
         "sub": lambda: _ok('oc get subscription -n openshift-operators --no-headers -o custom-columns=N:.metadata.name | grep -qF "$PACKAGE"', env=True),
         "csv": lambda: _ok('oc get csv -n openshift-operators --no-headers | grep -F "$PACKAGE" | grep -q Succeeded', env=True),
@@ -123,6 +129,9 @@ def compute():
         "06b": cl(r["mirrors"] and r["catsrc"]),   # 06c only looks at the machine config pools: nothing to verify, so it is only ever "ran"
         "06d": cl(r["pullsecret"]), "06e": cl(r["hub"]),
         "07a": cl(r["sub"]), "07b": cl(r["csv"]), "08a": cl(r["pgcluster"]), "08b": cl(r["pgpod"]),
+        "10a": (GEN / "rewrite" / "catalog.json").is_file(), "10b": (GEN / "rewrite" / "catalog-rewritten.json").is_file(),
+        "10d": r["rw_image"], "10e": cl(r["rw_cs"]), "10f": cl(r["rw_sub"] and r["csv"]),
+        "11b": cl(r["allowed"]),
     }
     return {"connected": up, "done": done, "needs": NEEDS, "envneeds": r["envneeds"], "t": time.time()}
 

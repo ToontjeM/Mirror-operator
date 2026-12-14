@@ -45,6 +45,8 @@ STEPS = [
     ("07", "Cluster", "Install operator", "07-install.sh", "Subscription, InstallPlan, CSV Succeeded"),
     ("08", "Cluster", "Deploy Postgres", "08-deploy-cluster.sh", "Create a Cluster from the mirrored operand image"),
     ("09", "Verify", "Prove it", "09-verify.sh", "Show that the images came from the mirror"),
+    ("10", "Optional", "Rewrite catalog", "10-rewrite.sh", "Rewrite the catalog and bundles so no image is named after EDB"),
+    ("11", "Optional", "Lock it down", "11-lockdown.sh", "Allow only the mirror (no EDB) and show Postgres still runs"),
     ("99", "Reset", "Deprovision", "99-deprovision.sh", "Remove operator and cluster, stop OpenShift Local"),
 ]
 BY_ID = {s[0]: s for s in STEPS}
@@ -62,7 +64,7 @@ EDITABLE = ["OCP_MINOR", "PACKAGE", "CHANNEL", "CHANNELS", "OPERAND_IMAGE", "MIR
 CHOICES = {"MODE": ["direct", "disk"]}
 SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/@ -]*$")   # no quotes, $, backticks or newlines: the value goes into env.sh
 SECRET = re.compile(r"(TOKEN|PASSWORD)", re.I)
-FILES = ["imageset-config.yaml", "subscription.yaml", "cluster.yaml", "registry/registry.yaml", "mirror.log"]
+FILES = ["imageset-config.yaml", "subscription.yaml", "cluster.yaml", "registry/registry.yaml", "mirror.log", "rewrite/catalogsource.yaml", "rewrite/subscription.yaml", "cluster-locked.yaml"]
 
 
 # ------------------------------------------------------------------ script parser
