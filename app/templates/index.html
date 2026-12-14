@@ -76,12 +76,18 @@ td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Robot
 .pop{margin-left:6px;padding:0 4px;border-radius:4px;color:var(--slate);text-decoration:none;font-size:14px}.pop:hover{background:var(--frost);color:var(--coal)}
 body.popout nav,body.popout .head,body.popout #note,body.popout #envBanner,body.popout .tabs,body.popout .grid>.card:first-child{display:none}
 body.popout .layout{display:block}body.popout .grid{display:block}body.popout .pane{max-height:none}
+.evbox{max-height:340px;overflow:auto;border:1px solid var(--mist);border-radius:8px}.evbox th{position:sticky;top:0;background:var(--frost);z-index:1}
 .verdict{border-radius:8px;padding:12px 14px;border:1px solid;display:flex;gap:14px;align-items:center;margin-bottom:10px}
 .verdict.ok{background:var(--good);border-color:#9ccdb9}.verdict.bad{background:var(--risk);border-color:#e9b3a3}.verdict.idle{background:var(--frost);border-color:var(--mist)}
 .verdict .big{font-size:30px;font-weight:700;line-height:1}.verdict.ok .big{color:var(--green)}.verdict.bad .big{color:var(--coral)}
 .cat{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;border:1px solid var(--mist);background:var(--frost)}
 .cat.edb{background:var(--risk);border-color:#e9b3a3;color:var(--coral)}.cat.internal{background:var(--good);border-color:#9ccdb9;color:var(--green)}.cat.redhat,.cat.other{background:#FBF5E3;border-color:#e7d59a}
-td.cnt{text-align:right;font-variant-numeric:tabular-nums}
+table.ev{table-layout:fixed;width:100%}table.ev td,table.ev th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+select.ns{max-width:170px}
+label.hi{font-weight:400;font-size:11.5px;color:var(--slate);white-space:nowrap;margin-left:6px;cursor:pointer}label.hi input{vertical-align:middle;margin:0 3px 0 0}
+select.nf,select.ns{font:inherit;font-size:11.5px;margin-left:6px;padding:1px 4px;border:1px solid var(--mist);border-radius:6px;background:#fff;color:var(--coal)}
+td.cnt{font-variant-numeric:tabular-nums}
+.pane th{text-align:left}
 .note{background:var(--frost);border:1px solid var(--mist);border-left:4px solid var(--gold);border-radius:8px;padding:8px 12px;margin-top:12px}
 .note b.h{display:block;font:600 11px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
 .intro{color:var(--coal);white-space:pre-line;margin:0 0 14px}
@@ -384,22 +390,47 @@ async function drawStatus() {
   statusTimer = setTimeout(drawStatus, c.running ? 6000 : 2000);   // poll faster while the cluster comes up
 }
 
+const shortStep = id => { const st = /^\d\d$/.test(id) && steps.find(x => x.id === id); const t = st ? `${id} ${st.title}` : titleOf(id); return t.length > 26 ? t.slice(0, 25) + '…' : t; };   // full title on hover
+const stepCell = ids => ids.length ? ids.map(i => `<span title="${esc(titleOf(i))}">${esc(shortStep(i))}</span>`).join('<br>') : '<span class="lead">idle (no step running)</span>';
 const fmtT = t => new Date(t * 1000).toLocaleTimeString();
+const netFilter = {cluster: 'all', host: 'all', events: 'all'};   // all | external | internal, per table
+let netStep = 'all', netHideIdle = false;       // a step id or all; the checkbox hides events with no step running; only used by the Latest events table
+const stepMatch = (e, v) => (!netHideIdle || !!e.step) && (v === 'all' || e.step === v);
+function stepSelect(events) {
+  const ids = [...new Set(events.map(e => e.step).filter(Boolean))].sort();
+  const n = v => events.filter(e => stepMatch(e, v)).length;
+  if (netStep !== 'all' && !ids.includes(netStep)) ids.push(netStep);   // keep the choice visible after Clear
+  const opts = [['all', 'All steps'], ...ids.map(i => [i, shortStep(i)])];
+  return `<select class="ns" title="Filter by the step that was running">` + opts.map(([v, l]) => `<option value="${esc(v)}"${v === netStep ? ' selected' : ''}>${esc(l)} (${n(v)})</option>`).join('') + '</select>'
+    + ` <label class="hi" title="Hide events that happened while no step was running"><input type="checkbox" id="hideIdle"${netHideIdle ? ' checked' : ''}> Hide idle</label>`;
+}
+const stepPass = e => stepMatch(e, netStep);
+const isExt = cat => cat !== 'internal';
+const netPass = (cat, k) => netFilter[k] === 'all' || (netFilter[k] === 'external') === isExt(cat);
+function nfSelect(items, k) {   // the filter lives in the Hostname header; counts show what each choice would list
+  const n = f => items.filter(c => f === 'all' || (f === 'external') === isExt(c)).length;
+  return `<select class="nf" data-k="${k}" title="Filter the hostnames">` + [['all', 'All'], ['external', 'External'], ['internal', 'Internal']]
+    .map(([v, l]) => `<option value="${v}"${v === netFilter[k] ? ' selected' : ''}>${l} (${n(v)})</option>`).join('') + '</select>';
+}
+const catLabel = c => c === 'edb' ? 'EDB' : c === 'redhat' ? 'Red Hat / Quay' : c;
 function netTable(rows, cluster) {
   if (!rows.length) return '<div class="empty">Nothing observed yet.</div>';
-  const ext = rows.filter(r => r.cat !== 'internal'), int = rows.filter(r => r.cat === 'internal');
-  const tr = r => `<tr><td>${esc(r.host)}</td><td><span class="cat ${r.cat}">${r.cat === 'edb' ? 'EDB' : r.cat === 'redhat' ? 'Red Hat / Quay' : r.cat}</span></td>`
+  const k = cluster ? 'cluster' : 'host';
+  const shown = rows.filter(r => netPass(r.cat, k));
+  const tr = r => `<tr><td>${esc(r.host)}</td><td><span class="cat ${r.cat}">${catLabel(r.cat)}</span></td>`
     + (cluster ? `<td class="cnt">${r.dns}</td><td class="cnt">${r.sni}</td><td class="cnt">${r.conn}</td>` : `<td class="cnt">${r.connect + r.http}</td>`)
-    + `<td>${r.ports.join(', ')}</td><td>${esc(r.steps.join(', '))}</td><td>${fmtT(r.first)}</td><td>${fmtT(r.last)}</td></tr>`;
-  const head = '<tr><th>Hostname</th><th></th>' + (cluster ? '<th>DNS</th><th>TLS</th><th>TCP</th>' : '<th>Connections</th>') + '<th>Port</th><th>During step</th><th>First</th><th>Last</th></tr>';
-  return '<table>' + head + (ext.length ? ext.map(tr).join('') : `<tr><td colspan="9" class="lead">No external hostnames.</td></tr>`) + '</table>'
-    + (int.length ? `<details style="margin-top:6px"><summary class="lead">${int.length} internal hostname(s) (cluster, registry, pod network)</summary><table>${head}${int.map(tr).join('')}</table></details>` : '');
+    + `<td>${r.ports.join(', ')}</td><td>${stepCell(r.steps)}</td><td>${fmtT(r.first)}</td><td>${fmtT(r.last)}</td></tr>`;
+  const head = '<tr><th>Hostname ' + nfSelect(rows.map(r => r.cat), k) + '</th><th></th>' + (cluster ? '<th>DNS</th><th>TLS</th><th>TCP</th>' : '<th>Connections</th>') + '<th>Port</th><th>Step</th><th>First</th><th>Last</th></tr>';
+  return '<table>' + head + (shown.length ? shown.map(tr).join('') : `<tr><td colspan="9" class="lead">No ${netFilter[k]} hostnames.</td></tr>`) + '</table>';
 }
 
+let netSeq = 0;
 async function drawNet() {
   clearTimeout(statusTimer);
-  const d = await j('/api/net'); if (tab !== 'net') return;
-  const wasOpen = !!document.querySelector('#pane details[open]');
+  const my = ++netSeq;
+  const d = await j('/api/net'); if (tab !== 'net' || my !== netSeq) return;   // a newer redraw supersedes this one
+  if (document.activeElement && /\bn[fs]\b/.test(document.activeElement.className)) { statusTimer = setTimeout(drawNet, 2500); return; }   // an open dropdown would close on redraw
+  const evTop = ($('#evbox') || {}).scrollTop || 0, paneTop = $('#pane').scrollTop;   // a refresh must not jump the scroll position
   const v = d.verdict, obs = d.vm.state === 'observing';
   const cls = !obs ? 'idle' : v.cluster_edb ? 'bad' : 'ok';
   const cl = d.rows.filter(r => r.source === 'cluster'), ho = d.rows.filter(r => r.source === 'host');
@@ -413,11 +444,15 @@ async function drawNet() {
   h += '<h4>Cluster: the OpenShift Local VM and everything in it</h4>' + netTable(cl, true);
   h += '<h4 style="margin-top:16px">This machine: tools reading from the source registries (steps 03 and 05)</h4>'
     + '<p class="lead">Mirroring has to read from the source once. That is expected here, and only here.</p>' + netTable(ho, false);
-  if (d.recent.length) h += '<h4 style="margin-top:16px">Latest events</h4><table><tr><th>Time</th><th>Where</th><th>What</th><th>Hostname</th><th>Port</th><th>During step</th></tr>'
-    + d.recent.slice(0, 40).map(e => `<tr><td>${fmtT(e.t)}</td><td>${e.source}</td><td>${e.kind === 'dns' ? 'DNS lookup' : e.kind === 'sni' ? 'TLS connect' : e.kind === 'conn' ? 'TCP connect' : e.kind === 'connect' ? 'proxy tunnel' : 'HTTP'}</td>`
-    + `<td>${esc(e.host)} <span class="cat ${e.cat}">${e.cat === 'edb' ? 'EDB' : e.cat}</span></td><td>${e.port || ''}</td><td>${esc(e.step)}</td></tr>`).join('') + '</table>';
+  if (d.recent.length) h += `<h4 style="margin-top:16px">Latest events <span class="lead">(newest first, ${d.recent.filter(e => netPass(e.cat, 'events') && stepPass(e)).length} of ${d.recent.length} shown)</span></h4><div class="evbox" id="evbox"><table class="ev"><colgroup><col style="width:108px"><col style="width:290px"><col style="width:70px"><col style="width:108px"><col><col style="width:64px"></colgroup><tr><th>Time</th><th>Step ${stepSelect(d.recent)}</th><th>Where</th><th>What</th><th>Hostname ${nfSelect(d.recent.filter(stepPass).map(e => e.cat), 'events')}</th><th>Port</th></tr>`
+    + d.recent.filter(e => netPass(e.cat, 'events') && stepPass(e)).map(e => `<tr><td>${fmtT(e.t)}</td><td>${stepCell(e.step ? [e.step] : [])}</td><td>${e.source}</td><td>${e.kind === 'dns' ? 'DNS lookup' : e.kind === 'sni' ? 'TLS connect' : e.kind === 'conn' ? 'TCP connect' : e.kind === 'connect' ? 'proxy tunnel' : 'HTTP'}</td>`
+    + `<td>${esc(e.host)} <span class="cat ${e.cat}">${e.cat === 'edb' ? 'EDB' : e.cat}</span></td><td>${e.port || ''}</td></tr>`).join('') + '</table></div>';
   $('#pane').innerHTML = h;
-  if (wasOpen) { const dt = document.querySelector('#pane details'); if (dt) dt.open = true; }
+  if ($('#evbox')) $('#evbox').scrollTop = evTop;
+  $('#pane').scrollTop = paneTop;
+  const hi = $('#hideIdle'); if (hi) hi.onchange = () => { netHideIdle = hi.checked; drawNet(); };
+  document.querySelectorAll('select.ns').forEach(x => { x.onchange = () => { netStep = x.value; x.blur(); drawNet(); }; x.onblur = () => drawNet(); });
+  document.querySelectorAll('select.nf').forEach(x => { x.onchange = () => { netFilter[x.dataset.k] = x.value; x.blur(); drawNet(); }; x.onblur = () => drawNet(); });
   $('#netClear').onclick = async () => { await j('/api/net/clear', {method: 'POST'}); drawNet(); };
   $('#netProbe').onclick = async () => { $('#netMsg').textContent = 'Fetching example.com from inside the VM…'; const r = await j('/api/net/probe', {method: 'POST'}); await drawNet(); $('#netMsg').textContent = r.ok ? 'Done: example.com should now show up under Cluster.' : 'The VM could not be reached.'; };
   statusTimer = setTimeout(drawNet, 2500);
@@ -465,7 +500,7 @@ $('#netPop').onclick = e => {      // a real window, not a tab; the pane keeps r
 };
 if (new URLSearchParams(location.search).get('popout') === 'net') {
   document.body.classList.add('popout'); document.title = 'Network traffic';
-  setTab('net'); refreshChip();
+  loadSteps().then(() => setTab('net')); refreshChip();     // titles of the steps are needed for the Step column and filter
 } else
 (async () => {
   await loadSteps(); drawOut(); refreshChip(); refreshState();

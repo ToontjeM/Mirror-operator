@@ -91,7 +91,7 @@ class Watch:
     def summary(self):
         with self.lock:
             rows = [dict(r, ports=sorted(r["ports"]), ips=sorted(r["ips"])[:4], steps=sorted(r["steps"])) for r in self.rows.values()]
-            recent = list(self.recent)[:100]
+            recent = list(self.recent)
         edb_cluster = sum(r["dns"] + r["sni"] + r["conn"] + r["http"] for r in rows if r["source"] == "cluster" and r["cat"] == "edb")
         edb_host = sum(r["dns"] + r["sni"] + r["conn"] + r["http"] + r["connect"] for r in rows if r["source"] == "host" and r["cat"] == "edb")
         order = {"edb": 0, "redhat": 1, "other": 2, "internal": 3}
