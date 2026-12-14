@@ -51,7 +51,8 @@ class Watch:
         self.current_step = current_step            # callable -> label of the running step, or ""
         self.lock = threading.Lock()
         self.rows = {}                              # (source, host) -> aggregate
-        self.recent = deque(maxlen=300)
+        self.events = deque(maxlen=5000)            # newest first; the steps list and the filters work on this, not on the last few rows
+        self.step_counts = {}                       # step -> events seen since the last clear (never evicted)
         self.since = time.time()
         self.vm = {"state": "waiting", "detail": "waiting for the OpenShift Local VM", "since": None}
         self.proc = None
@@ -80,23 +81,26 @@ class Watch:
                 r["ips"].add(ip)
             if step:
                 r["steps"].add(step)
-            self.recent.appendleft({"t": now, "source": source, "kind": kind, "host": host, "port": port, "cat": cat, "step": step})
+            self.step_counts[step] = self.step_counts.get(step, 0) + 1
+            self.events.appendleft({"t": now, "source": source, "kind": kind, "host": host, "port": port, "cat": cat, "step": step})
 
     def clear(self):
         with self.lock:
             self.rows.clear()
-            self.recent.clear()
+            self.events.clear()
+            self.step_counts.clear()
             self.since = time.time()
 
-    def summary(self):
+    def summary(self, step=None, hide_idle=False, limit=300):
         with self.lock:
             rows = [dict(r, ports=sorted(r["ports"]), ips=sorted(r["ips"])[:4], steps=sorted(r["steps"])) for r in self.rows.values()]
-            recent = list(self.recent)
+            matching = [e for e in self.events if (not hide_idle or e["step"]) and (not step or step == "all" or e["step"] == step)]
+            counts = dict(self.step_counts)
         edb_cluster = sum(r["dns"] + r["sni"] + r["conn"] + r["http"] for r in rows if r["source"] == "cluster" and r["cat"] == "edb")
         edb_host = sum(r["dns"] + r["sni"] + r["conn"] + r["http"] + r["connect"] for r in rows if r["source"] == "host" and r["cat"] == "edb")
         order = {"edb": 0, "redhat": 1, "other": 2, "internal": 3}
         rows.sort(key=lambda r: (order[r["cat"]], r["host"]))
-        return {"since": self.since, "vm": self.vm, "rows": rows, "recent": recent,
+        return {"since": self.since, "vm": self.vm, "rows": rows, "recent": matching[:limit], "recent_total": len(matching), "steps": counts,
                 "verdict": {"cluster_edb": edb_cluster, "host_edb": edb_host,
                             "cluster_external": sum(1 for r in rows if r["source"] == "cluster" and r["cat"] in ("edb", "redhat", "other"))}}
 

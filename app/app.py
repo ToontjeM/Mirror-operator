@@ -351,7 +351,7 @@ def api_reset():
 
 @app.get("/api/net")
 def api_net():
-    return jsonify(WATCH.summary())
+    return jsonify(WATCH.summary(step=request.args.get("step"), hide_idle=request.args.get("hide_idle") == "1"))
 
 
 @app.post("/api/net/clear")
