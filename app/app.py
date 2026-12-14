@@ -16,6 +16,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
 
+import netwatch
 import state
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +25,14 @@ PORT = int(os.environ.get("UI_PORT", "8096"))
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 app = Flask(__name__)
+
+
+def _current_step():
+    j = ACTIVE.get("job")
+    return (j.section or j.current or "") if j else ""
+
+
+WATCH = netwatch.Watch(_current_step)
 
 STEPS = [
     ("00", "Setup", "Provision", "00-provision.sh", "Start OpenShift Local, log in, check tools"),
@@ -163,6 +172,8 @@ def _pump(job, sid):
         env["ONLY"] = job.section
     if job.dry:
         env["DRY_RUN"] = "1"
+    if sid in ("03", "05"):      # the steps that read from the source registries: log which hosts they contact
+        env.update(WATCH.proxy_env())
     job.proc = subprocess.Popen(
         ["bash", str(ROOT / BY_ID[sid][3])], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0, start_new_session=True)
@@ -331,10 +342,28 @@ def api_reset():
         return jsonify(error="a job is running; stop it first"), 409
     for p in list(GEN.iterdir()):
         shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+    WATCH.clear()
     shutil.rmtree(ROOT / "mirror-data" / "working-dir", ignore_errors=True)
     for f in (ROOT / "mirror-data").glob("mirror_*.tar"):      # the disk-mode archive
         f.unlink()
     return jsonify(ok=True)
+
+
+@app.get("/api/net")
+def api_net():
+    return jsonify(WATCH.summary())
+
+
+@app.post("/api/net/clear")
+def api_net_clear():
+    WATCH.clear()
+    return jsonify(ok=True)
+
+
+@app.post("/api/net/probe")
+def api_net_probe():
+    """Positive control: the VM fetches https://example.com so the observer can be seen working."""
+    return jsonify(ok=WATCH.probe())
 
 
 @app.get("/api/state")
@@ -416,4 +445,7 @@ def api_status():
 
 
 if __name__ == "__main__":
+    import signal
+    signal.signal(signal.SIGTERM, lambda *_: (WATCH.stop(), os._exit(0)))     # ui-stop.sh: also stop the observer in the VM
+    WATCH.start()
     app.run(host="127.0.0.1", port=PORT, threaded=True)

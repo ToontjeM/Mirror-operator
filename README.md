@@ -70,6 +70,23 @@ what each step needs.
 The UI is generated from the scripts (`step`, `say`, `run`, `poll` and `show_file` lines), so there is one source of truth.
 To run one step from the command line: `ONLY=01b bash 01-registry.sh`.
 
+### Network traffic: does the cluster still talk to the EDB registry?
+
+The **Network traffic** tab answers that with evidence, from two vantage points. Both are passive.
+
+- **Cluster**: a small observer (`app/netcap_vm.py`) runs *inside the OpenShift Local VM*, started over ssh with the crc key.
+  It reports every DNS lookup, TLS server name (SNI) and new TCP connection that leaves the node. Pods are included, because
+  OVN source-NATs them out through the same interface. The big number at the top is how many of those were an EDB hostname
+  (`enterprisedb.com`, `enterprisedb.io`, `edb.com`) since the observer started. After step 05 it should stay at 0: the node
+  pulls the operator and Postgres images from the mirror registry (`api.crc.testing`), which shows up as internal.
+- **This machine**: during steps 03 and 05 `opm` and `oc-mirror` are sent through a logging proxy inside the UI (it only
+  tunnels and records the hostname, it does not open the TLS). That is where `docker.enterprisedb.com` and `registry.redhat.io`
+  appear, and that is the point: mirroring reads from the source once, nothing else does.
+
+**Test the observer** makes the VM fetch `https://example.com`, so you can show that the observer is not blind. **Clear** starts
+a fresh window. The observer only sees traffic from the moment it runs, so start the UI before `crc start` to cover the whole demo.
+RHCOS has no `tcpdump`, hence the Python observer (the VM ships `python3`). The observer stops when the UI stops (`./ui-stop.sh`).
+
 ## Things to confirm (not verified against a live EDB catalog)
 
 - Package `cloud-native-postgresql`, channel `stable` (several channels are mirrored at once via `CHANNELS`), and the `k` login user: step 03 checks the catalog.

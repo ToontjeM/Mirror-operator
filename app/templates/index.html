@@ -73,6 +73,15 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}
 td{border-bottom:1px solid var(--frost);padding:5px 8px 5px 0;font-family:'Roboto Mono',monospace}
 .crc{border:1px solid var(--mist);border-radius:8px;padding:10px 12px;background:var(--frost)}
 .empty{color:var(--slate);padding:18px;text-align:center;border:1px dashed var(--mist);border-radius:8px}
+.pop{margin-left:6px;padding:0 4px;border-radius:4px;color:var(--slate);text-decoration:none;font-size:14px}.pop:hover{background:var(--frost);color:var(--coal)}
+body.popout nav,body.popout .head,body.popout #note,body.popout #envBanner,body.popout .tabs,body.popout .grid>.card:first-child{display:none}
+body.popout .layout{display:block}body.popout .grid{display:block}body.popout .pane{max-height:none}
+.verdict{border-radius:8px;padding:12px 14px;border:1px solid;display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.verdict.ok{background:var(--good);border-color:#9ccdb9}.verdict.bad{background:var(--risk);border-color:#e9b3a3}.verdict.idle{background:var(--frost);border-color:var(--mist)}
+.verdict .big{font-size:30px;font-weight:700;line-height:1}.verdict.ok .big{color:var(--green)}.verdict.bad .big{color:var(--coral)}
+.cat{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;border:1px solid var(--mist);background:var(--frost)}
+.cat.edb{background:var(--risk);border-color:#e9b3a3;color:var(--coral)}.cat.internal{background:var(--good);border-color:#9ccdb9;color:var(--green)}.cat.redhat,.cat.other{background:#FBF5E3;border-color:#e7d59a}
+td.cnt{text-align:right;font-variant-numeric:tabular-nums}
 .note{background:var(--frost);border:1px solid var(--mist);border-left:4px solid var(--gold);border-radius:8px;padding:8px 12px;margin-top:12px}
 .note b.h{display:block;font:600 11px 'Roboto Condensed';letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
 .intro{color:var(--coal);white-space:pre-line;margin:0 0 14px}
@@ -135,7 +144,7 @@ button.sec.blocked:hover{background:#fff}
       <div class="card">
         <div class="tabs" id="tabs">
           <div class="tab active" data-t="out">Output</div><div class="tab" data-t="status">Live status</div>
-          <div class="tab" data-t="files">Generated files</div><div class="tab" data-t="env">Settings</div>
+          <div class="tab" data-t="net">Network traffic <a href="/?popout=net" id="netPop" class="pop" title="Open Network traffic in a new window">&#8599;</a></div><div class="tab" data-t="files">Generated files</div><div class="tab" data-t="env">Settings</div>
         </div>
         <div class="pane" id="pane"></div>
       </div>
@@ -352,6 +361,7 @@ function setTab(t) {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.t === t));
   if (t === 'out') drawOut();
   if (t === 'status') drawStatus();
+  if (t === 'net') drawNet();
   if (t === 'files') drawFiles();
   if (t === 'env') drawEnv();
 }
@@ -372,6 +382,45 @@ async function drawStatus() {
   if (c.running && d.objects) h += `<h4 style="margin-top:16px">Objects</h4><pre class="yaml">${esc(d.objects || '')}</pre>`;
   $('#pane').innerHTML = h;
   statusTimer = setTimeout(drawStatus, c.running ? 6000 : 2000);   // poll faster while the cluster comes up
+}
+
+const fmtT = t => new Date(t * 1000).toLocaleTimeString();
+function netTable(rows, cluster) {
+  if (!rows.length) return '<div class="empty">Nothing observed yet.</div>';
+  const ext = rows.filter(r => r.cat !== 'internal'), int = rows.filter(r => r.cat === 'internal');
+  const tr = r => `<tr><td>${esc(r.host)}</td><td><span class="cat ${r.cat}">${r.cat === 'edb' ? 'EDB' : r.cat === 'redhat' ? 'Red Hat / Quay' : r.cat}</span></td>`
+    + (cluster ? `<td class="cnt">${r.dns}</td><td class="cnt">${r.sni}</td><td class="cnt">${r.conn}</td>` : `<td class="cnt">${r.connect + r.http}</td>`)
+    + `<td>${r.ports.join(', ')}</td><td>${esc(r.steps.join(', '))}</td><td>${fmtT(r.first)}</td><td>${fmtT(r.last)}</td></tr>`;
+  const head = '<tr><th>Hostname</th><th></th>' + (cluster ? '<th>DNS</th><th>TLS</th><th>TCP</th>' : '<th>Connections</th>') + '<th>Port</th><th>During step</th><th>First</th><th>Last</th></tr>';
+  return '<table>' + head + (ext.length ? ext.map(tr).join('') : `<tr><td colspan="9" class="lead">No external hostnames.</td></tr>`) + '</table>'
+    + (int.length ? `<details style="margin-top:6px"><summary class="lead">${int.length} internal hostname(s) (cluster, registry, pod network)</summary><table>${head}${int.map(tr).join('')}</table></details>` : '');
+}
+
+async function drawNet() {
+  clearTimeout(statusTimer);
+  const d = await j('/api/net'); if (tab !== 'net') return;
+  const wasOpen = !!document.querySelector('#pane details[open]');
+  const v = d.verdict, obs = d.vm.state === 'observing';
+  const cls = !obs ? 'idle' : v.cluster_edb ? 'bad' : 'ok';
+  const cl = d.rows.filter(r => r.source === 'cluster'), ho = d.rows.filter(r => r.source === 'host');
+  let h = `<div class="verdict ${cls}"><div class="big">${obs ? v.cluster_edb : '–'}</div><div>`
+    + (!obs ? '<b>Not observing.</b> The observer runs inside the OpenShift Local VM, so it starts once the VM is up.'
+      : v.cluster_edb ? '<b>The cluster contacted an EDB hostname.</b> See the red rows below.'
+      : '<b>EDB hostnames contacted by the cluster</b> since ' + fmtT(Math.max(d.since, d.vm.since || 0)) + '. ' + (v.cluster_external ? 'It talked to ' + v.cluster_external + ' other external host(s), listed below.' : 'It made no external connections at all.'))
+    + `<div class="lead">Observer: <span class="chip ${obs ? 'ok' : 'bad'}">${esc(d.vm.state)}</span> ${esc(d.vm.detail)}</div></div></div>`;
+  h += '<p><button id="netProbe" class="sec">Test the observer</button> <button id="netClear" class="sec">Clear</button> '
+    + '<span class="lead" id="netMsg">“Test” makes the VM fetch https://example.com, a neutral host, so you can see the observer is not blind.</span></p>';
+  h += '<h4>Cluster: the OpenShift Local VM and everything in it</h4>' + netTable(cl, true);
+  h += '<h4 style="margin-top:16px">This machine: tools reading from the source registries (steps 03 and 05)</h4>'
+    + '<p class="lead">Mirroring has to read from the source once. That is expected here, and only here.</p>' + netTable(ho, false);
+  if (d.recent.length) h += '<h4 style="margin-top:16px">Latest events</h4><table><tr><th>Time</th><th>Where</th><th>What</th><th>Hostname</th><th>Port</th><th>During step</th></tr>'
+    + d.recent.slice(0, 40).map(e => `<tr><td>${fmtT(e.t)}</td><td>${e.source}</td><td>${e.kind === 'dns' ? 'DNS lookup' : e.kind === 'sni' ? 'TLS connect' : e.kind === 'conn' ? 'TCP connect' : e.kind === 'connect' ? 'proxy tunnel' : 'HTTP'}</td>`
+    + `<td>${esc(e.host)} <span class="cat ${e.cat}">${e.cat === 'edb' ? 'EDB' : e.cat}</span></td><td>${e.port || ''}</td><td>${esc(e.step)}</td></tr>`).join('') + '</table>';
+  $('#pane').innerHTML = h;
+  if (wasOpen) { const dt = document.querySelector('#pane details'); if (dt) dt.open = true; }
+  $('#netClear').onclick = async () => { await j('/api/net/clear', {method: 'POST'}); drawNet(); };
+  $('#netProbe').onclick = async () => { $('#netMsg').textContent = 'Fetching example.com from inside the VM…'; const r = await j('/api/net/probe', {method: 'POST'}); await drawNet(); $('#netMsg').textContent = r.ok ? 'Done: example.com should now show up under Cluster.' : 'The VM could not be reached.'; };
+  statusTimer = setTimeout(drawNet, 2500);
 }
 
 async function drawFiles() {
@@ -410,6 +459,14 @@ async function loadSteps() {   // also after Settings change: MODE decides wheth
   renderNav(); renderStep();
 }
 
+$('#netPop').onclick = e => {      // a real window, not a tab; the pane keeps refreshing there
+  e.preventDefault(); e.stopPropagation();
+  window.open('/?popout=net', 'mirror-net', 'popup,width=1150,height=850');
+};
+if (new URLSearchParams(location.search).get('popout') === 'net') {
+  document.body.classList.add('popout'); document.title = 'Network traffic';
+  setTab('net'); refreshChip();
+} else
 (async () => {
   await loadSteps(); drawOut(); refreshChip(); refreshState();
   const a = await j('/api/active');   // reattach after a page reload
